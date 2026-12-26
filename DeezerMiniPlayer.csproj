@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AssemblyName>DeezerMiniPlayer</AssemblyName>
+    <RootNamespace>DeezerMiniPlayer</RootNamespace>
+
+    <!-- Official PE Metadata (v0.1 by Andypoguito) -->
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <InformationalVersion>0.1</InformationalVersion>
+    <Product>Deezer Mini Player</Product>
+    <Title>Deezer Mini Player</Title>
+    <Authors>Andypoguito</Authors>
+    <Company>Andypoguito</Company>
+    <Copyright>Copyright © 2026 Andypoguito</Copyright>
+    <Description>Lecteur minimaliste ultra-léger pour contrôler Deezer Desktop</Description>
+
+    <!-- Low-memory GC & JIT tuning (Concurrent GC kept true for stutter-free 60/144 FPS animations) -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\app.ico" />
+    <AvaloniaResource Include="Assets\logo_glyph.png" />
+    <Compile Remove="Installer\**;artifacts\**;dist\**" />
+    <EmbeddedResource Remove="Installer\**;artifacts\**;dist\**" />
+    <None Remove="Installer\**;artifacts\**;dist\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+  </ItemGroup>
+</Project>

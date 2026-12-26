@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+dist/
+artifacts/
+Installer/DeezerMiniPlayer.Setup/payload.zip
+*.user
+*.suo

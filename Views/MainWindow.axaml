@@ -1,0 +1,792 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DeezerMiniPlayer.ViewModels"
+        x:Class="DeezerMiniPlayer.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="Deezer Mini Player"
+        Icon="avares://DeezerMiniPlayer/Assets/app.ico"
+        Width="480"
+        Height="295"
+        MinWidth="320"
+        MinHeight="220"
+        WindowStartupLocation="CenterScreen"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        Topmost="{Binding IsAlwaysOnTop}"
+        CanResize="True">
+
+  <Window.Styles>
+    <!-- Secondary Icon Buttons (Lyrics, Prev, Next, Volume) -->
+    <Style Selector="Button.apple-btn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="9" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Foreground" Value="#CCFFFFFF" />
+      <Setter Property="Opacity" Value="0.86" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="CubicEaseOut" />
+          <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.apple-btn /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#CCFFFFFF" />
+    </Style>
+    <Style Selector="Button.apple-btn:pointerover">
+      <Setter Property="Opacity" Value="1.0" />
+      <Setter Property="RenderTransform" Value="scale(1.07)" />
+    </Style>
+    <Style Selector="Button.apple-btn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#18FFFFFF" />
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
+    </Style>
+    <Style Selector="Button.apple-btn:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.90)" />
+    </Style>
+    <Style Selector="Button.apple-btn:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#24FFFFFF" />
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
+    </Style>
+
+    <Style Selector="Button.apple-btn.active-toggle">
+      <Setter Property="Opacity" Value="1.0" />
+    </Style>
+    <Style Selector="Button.apple-btn.active-toggle /template/ ContentPresenter">
+      <Setter Property="Background" Value="#28FFFFFF" />
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
+    </Style>
+
+    <!-- Apple Music Frameless Play / Pause Button -->
+    <Style Selector="Button.apple-play-btn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="10" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="CubicEaseOut" />
+          <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.apple-play-btn /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
+    </Style>
+    <Style Selector="Button.apple-play-btn:pointerover">
+      <Setter Property="RenderTransform" Value="scale(1.10)" />
+    </Style>
+    <Style Selector="Button.apple-play-btn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1AFFFFFF" />
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
+    </Style>
+    <Style Selector="Button.apple-play-btn:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.88)" />
+    </Style>
+    <Style Selector="Button.apple-play-btn:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#26FFFFFF" />
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
+    </Style>
+
+    <!-- Lyric Line Styles (Apple Music-like) -->
+    <Style Selector="TextBlock.lyric-line">
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
+      <Setter Property="Opacity" Value="0.34" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="RenderTransformOrigin" Value="0%,50%" />
+      <Setter Property="RenderTransform" Value="scale(1.0)" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.28" Easing="CubicEaseOut" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.32" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TextBlock.lyric-line.past">
+      <Setter Property="Opacity" Value="0.22" />
+    </Style>
+    <Style Selector="TextBlock.lyric-line.active">
+      <Setter Property="Opacity" Value="1.0" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="RenderTransform" Value="scale(1.04)" />
+    </Style>
+
+    <!-- Minimal Window Control Buttons (top-right, visible on hover) -->
+    <Style Selector="Button.win-btn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Foreground" Value="#AAFFFFFF" />
+      <Setter Property="Opacity" Value="0.72" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.win-btn /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.win-btn:pointerover">
+      <Setter Property="Opacity" Value="1.0" />
+    </Style>
+    <Style Selector="Button.win-btn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#22FFFFFF" />
+    </Style>
+    <Style Selector="Button.win-btn:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.90)" />
+    </Style>
+    <Style Selector="Button.win-btn.close-btn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#CCE83A30" />
+    </Style>
+
+    <!-- Minimal Volume Slider -->
+    <Style Selector="Slider.vol-slider">
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
+      <Setter Property="Background" Value="#3AFFFFFF" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+  </Window.Styles>
+
+  <Window.ContextMenu>
+    <ContextMenu>
+      <MenuItem Header="Mode Paroles (L)"
+                Command="{Binding ToggleLyricsModeCommand}"
+                ToggleType="CheckBox"
+                IsChecked="{Binding IsLyricsMode, Mode=OneWay}" />
+      <MenuItem Header="Toujours au premier plan (Ctrl+T)"
+                Command="{Binding ToggleAlwaysOnTopCommand}"
+                ToggleType="CheckBox"
+                IsChecked="{Binding IsAlwaysOnTop, Mode=OneWay}" />
+      <MenuItem Header="Plein écran (F11)"
+                Command="{Binding ToggleFullScreenCommand}"
+                ToggleType="CheckBox"
+                IsChecked="{Binding IsFullScreen, Mode=OneWay}" />
+      <Separator />
+      <MenuItem Header="Mises à jour (GitHub / .exe)..."
+                Command="{Binding OpenUpdatePanelCommand}" />
+      <MenuItem Header="Mettre à jour depuis un .exe..."
+                Click="OnPickLocalExeUpdateClick" />
+      <Separator />
+      <MenuItem Header="{Binding AppCreditText}"
+                IsEnabled="False" />
+      <MenuItem Header="Quitter" Click="OnQuitMenuClick" />
+    </ContextMenu>
+  </Window.ContextMenu>
+
+  <!-- Root 100% Opaque Rounded Surface with Dithered Float-Gaussian Apple Music Mesh Backdrop -->
+  <Border x:Name="RootBorder"
+          CornerRadius="18"
+          BorderThickness="1"
+          BorderBrush="#22FFFFFF"
+          Background="#FF090A0F"
+          ClipToBounds="True"
+          PointerPressed="OnRootPointerPressed"
+          DoubleTapped="OnRootDoubleTapped">
+
+    <Grid>
+      <!-- Layer 0: GPU-Crossfaded Dithered Apple Music Mesh Textures (zero banding, 144 FPS) -->
+      <Grid IsHitTestVisible="False">
+        <Image x:Name="BackdropImageBase"
+               Stretch="Fill"
+               RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <Image x:Name="BackdropImageTop"
+               Stretch="Fill"
+               Opacity="0"
+               RenderOptions.BitmapInterpolationMode="HighQuality">
+          <Image.Transitions>
+            <Transitions>
+              <DoubleTransition Property="Opacity" Duration="0:0:0.70" Easing="CubicEaseOut" />
+            </Transitions>
+          </Image.Transitions>
+        </Image>
+      </Grid>
+
+      <!-- Layer 1: Main Stage (Album + Progress Bar + Lyrics) -->
+      <Grid x:Name="StageGrid" ClipToBounds="True">
+
+        <!-- Album Art + Always-Visible Thin Progress Bar -->
+        <StackPanel x:Name="AlbumContainer"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Spacing="14">
+          <StackPanel.Transitions>
+            <Transitions>
+              <TransformOperationsTransition Property="RenderTransform"
+                                             Duration="0:0:0.46"
+                                             Easing="CubicEaseOut" />
+            </Transitions>
+          </StackPanel.Transitions>
+
+          <!-- Crisp Rounded Album Art Card (zero white border, HighQuality interpolation) -->
+          <Border x:Name="AlbumShadowHost"
+                  CornerRadius="14"
+                  BoxShadow="0 20 50 0 #78000000"
+                  HorizontalAlignment="Center"
+                  IsHitTestVisible="False">
+            <Border x:Name="AlbumArtFrame"
+                    Width="170"
+                    Height="170"
+                    CornerRadius="14"
+                    ClipToBounds="True"
+                    Background="Transparent"
+                    BorderThickness="0">
+              <Grid>
+                <!-- High-Quality Album Cover -->
+                <Image Source="{Binding AlbumArt}"
+                       Stretch="UniformToFill"
+                       RenderOptions.BitmapInterpolationMode="HighQuality"
+                       IsVisible="{Binding AlbumArt, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                <!-- Clean Minimal Fallback Tile with Custom Brand Logo (no text) -->
+                <Border Background="#16FFFFFF"
+                        IsVisible="{Binding AlbumArt, Converter={x:Static ObjectConverters.IsNull}}">
+                  <Image Source="avares://DeezerMiniPlayer/Assets/logo_glyph.png"
+                         Width="56"
+                         Height="56"
+                         Opacity="0.36"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         RenderOptions.BitmapInterpolationMode="HighQuality" />
+                </Border>
+              </Grid>
+            </Border>
+          </Border>
+
+          <!-- Always-Visible Thin Progress Bar right under the cover -->
+          <Border x:Name="ProgressTrackHitBox"
+                  Background="Transparent"
+                  Padding="0,5"
+                  HorizontalAlignment="Center"
+                  Cursor="Hand"
+                  PointerPressed="OnProgressBarPointerPressed">
+            <Border x:Name="ProgressTrackBar"
+                    Width="220"
+                    Height="4"
+                    CornerRadius="2"
+                    Background="#28FFFFFF"
+                    ClipToBounds="True">
+              <Border x:Name="ProgressFillBar"
+                      HorizontalAlignment="Left"
+                      Width="0"
+                      CornerRadius="2"
+                      Background="#E2FFFFFF" />
+            </Border>
+          </Border>
+
+          <!-- Discreet Title & Artist under progress bar ONLY in Lyrics Mode -->
+          <StackPanel x:Name="LyricsTrackInfoPanel"
+                      HorizontalAlignment="Center"
+                      Spacing="2"
+                      MaxWidth="260"
+                      IsHitTestVisible="False"
+                      IsVisible="{Binding ShowLyricsTrackInfo}"
+                      Opacity="{Binding ShowLyricsTrackInfo, Converter={x:Static vm:BoolToOpacityConverter.Instance}}">
+            <StackPanel.Transitions>
+              <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.32" Easing="CubicEaseOut" />
+              </Transitions>
+            </StackPanel.Transitions>
+            <TextBlock x:Name="LyricsTitleText"
+                       Text="{Binding TrackTitle}"
+                       FontSize="14"
+                       FontWeight="SemiBold"
+                       Foreground="#F2FFFFFF"
+                       HorizontalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="LyricsArtistText"
+                       Text="{Binding TrackArtist}"
+                       FontSize="12"
+                       Foreground="#99FFFFFF"
+                       HorizontalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Right-side Lyrics Panel (State 2) -->
+        <Border x:Name="LyricsPanel"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Stretch"
+                Width="240"
+                Margin="0,18,22,58"
+                Opacity="0"
+                IsHitTestVisible="{Binding IsLyricsMode}">
+          <Border.Transitions>
+            <Transitions>
+              <DoubleTransition Property="Opacity" Duration="0:0:0.36" Easing="CubicEaseOut" />
+              <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.44" Easing="CubicEaseOut" />
+            </Transitions>
+          </Border.Transitions>
+
+          <Grid>
+            <!-- Loading / Empty Status -->
+            <TextBlock Text="{Binding LyricsStatusMessage}"
+                       FontSize="13"
+                       Foreground="#75FFFFFF"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       Margin="12"
+                       IsVisible="{Binding ShowEmptyLyricsStatus}" />
+
+            <TextBlock Text="Recherche des paroles..."
+                       FontSize="13"
+                       Foreground="#75FFFFFF"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       IsVisible="{Binding IsLoadingLyrics}" />
+
+            <!-- Synced Lyrics List with soft top/bottom fade -->
+            <ScrollViewer x:Name="LyricsScrollViewer"
+                          VerticalScrollBarVisibility="Hidden"
+                          HorizontalScrollBarVisibility="Disabled"
+                          IsVisible="{Binding HasSyncedLyrics}"
+                          PointerWheelChanged="OnLyricsManualScroll">
+              <ScrollViewer.OpacityMask>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                  <GradientStop Color="#00000000" Offset="0.0" />
+                  <GradientStop Color="#FF000000" Offset="0.14" />
+                  <GradientStop Color="#FF000000" Offset="0.84" />
+                  <GradientStop Color="#00000000" Offset="1.0" />
+                </LinearGradientBrush>
+              </ScrollViewer.OpacityMask>
+
+              <ItemsControl x:Name="LyricsItemsControl"
+                            ItemsSource="{Binding SyncedLyrics}"
+                            Margin="6,72,14,120">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Spacing="14" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LyricLineViewModel">
+                    <TextBlock Classes="lyric-line"
+                               Classes.active="{Binding IsActive}"
+                               Classes.past="{Binding IsPast}"
+                               FontSize="{DynamicResource LyricFontSize}"
+                               Text="{Binding Text}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Plain Lyrics Fallback -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          IsVisible="{Binding HasPlainLyrics}">
+              <ScrollViewer.OpacityMask>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                  <GradientStop Color="#00000000" Offset="0.0" />
+                  <GradientStop Color="#FF000000" Offset="0.08" />
+                  <GradientStop Color="#FF000000" Offset="0.90" />
+                  <GradientStop Color="#00000000" Offset="1.0" />
+                </LinearGradientBrush>
+              </ScrollViewer.OpacityMask>
+              <TextBlock Text="{Binding PlainLyrics}"
+                         FontSize="{DynamicResource PlainLyricFontSize}"
+                         Foreground="#CCFFFFFF"
+                         TextWrapping="Wrap"
+                         LineHeight="24"
+                         Margin="6,24,14,36" />
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- Layer 2: Hover Overlay & Apple Music-style Control Bar (State 3) -->
+      <Border x:Name="HoverOverlay"
+              VerticalAlignment="Bottom"
+              Padding="18,24,18,12"
+              Opacity="0"
+              IsHitTestVisible="{Binding IsControlsVisible}">
+        <Border.Transitions>
+          <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.22" Easing="CubicEaseOut" />
+            <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" />
+          </Transitions>
+        </Border.Transitions>
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Color="#00000000" Offset="0.0" />
+            <GradientStop Color="#66000000" Offset="0.55" />
+            <GradientStop Color="#AA000000" Offset="1.0" />
+          </LinearGradientBrush>
+        </Border.Background>
+
+        <StackPanel Spacing="6">
+          <!-- Discreet Title & Artist ONLY on hover in Compact Mode -->
+          <StackPanel HorizontalAlignment="Center"
+                      Orientation="Horizontal"
+                      Spacing="6"
+                      IsVisible="{Binding ShowHoverTrackInfo}"
+                      IsHitTestVisible="False">
+            <TextBlock Text="{Binding TrackTitle}"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       Foreground="#F0FFFFFF"
+                       MaxWidth="240"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="·"
+                       FontSize="12.5"
+                       Foreground="#66FFFFFF"
+                       IsVisible="{Binding TrackArtist, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding TrackArtist}"
+                       FontSize="12.5"
+                       Foreground="#A8FFFFFF"
+                       MaxWidth="190"
+                       TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+
+          <!-- Bottom Controls Row (Apple Music DA) -->
+          <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+
+            <!-- Left: Lyrics Toggle (Apple Music speech-quote badge) -->
+            <Button Grid.Column="0"
+                    Classes="apple-btn"
+                    Classes.active-toggle="{Binding IsLyricsMode}"
+                    Command="{Binding ToggleLyricsModeCommand}"
+                    ToolTip.Tip="Paroles (L)">
+              <PathIcon x:Name="LyricsIcon"
+                        Width="18"
+                        Height="18"
+                        Foreground="#FFFFFFFF"
+                        Data="M20 2H4c-1.1 0-2 .9-2 2v17.2c0 .7.8 1.1 1.4.6L6.8 19H20c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-4 10H8c-.55 0-1-.45-1-1s.45-1 1-1h8c.55 0 1 .45 1 1s-.45 1-1 1zm2-4H8c-.55 0-1-.45-1-1s.45-1 1-1h10c.55 0 1 .45 1 1s-.45 1-1 1z" />
+            </Button>
+
+            <!-- Center: Apple Music Frameless Transport (Previous / Play-Pause / Next) -->
+            <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="18">
+              <!-- Previous (Apple Music double rounded triangles) -->
+              <Button Classes="apple-btn"
+                      Command="{Binding PreviousTrackCommand}"
+                      ToolTip.Tip="Précédent">
+                <PathIcon x:Name="PrevIcon"
+                          Width="20"
+                          Height="20"
+                          Foreground="#E6FFFFFF"
+                          Data="M11.1 12.7c-.5-.35-.5-1.05 0-1.4l7.6-5.3c.6-.4 1.3.02 1.3.7v10.6c0 .68-.7 1.1-1.3.7l-7.6-5.3zm-8.4 0c-.5-.35-.5-1.05 0-1.4l7.6-5.3c.6-.4 1.3.02 1.3.7v10.6c0 .68-.7 1.1-1.3.7l-7.6-5.3z" />
+              </Button>
+
+              <!-- Play / Pause (Frameless crisp white Apple Music glyph) -->
+              <Button Classes="apple-play-btn"
+                      Command="{Binding TogglePlayPauseCommand}"
+                      ToolTip.Tip="Lecture / Pause (Espace)">
+                <Panel>
+                  <!-- Apple Music Rounded Play Triangle -->
+                  <PathIcon x:Name="PlayIcon"
+                            Width="25"
+                            Height="25"
+                            Margin="2,0,0,0"
+                            Foreground="#FFFFFFFF"
+                            IsVisible="{Binding !IsPlaying}"
+                            Data="M7.5 5.2c0-.95 1.05-1.52 1.85-1.01l10.6 6.8c.74.47.74 1.55 0 2.02l-10.6 6.8c-.8.51-1.85-.06-1.85-1.01V5.2z" />
+                  <!-- Apple Music Rounded Pause Bars -->
+                  <PathIcon x:Name="PauseIcon"
+                            Width="25"
+                            Height="25"
+                            Foreground="#FFFFFFFF"
+                            IsVisible="{Binding IsPlaying}"
+                            Data="M6.5 5.5C6.5 4.67 7.17 4 8 4h1.5C10.33 4 11 4.67 11 5.5v13c0 .83-.67 1.5-1.5 1.5H8c-.83 0-1.5-.67-1.5-1.5v-13zm6.5 0C13 4.67 13.67 4 14.5 4H16c.83 0 1.5.67 1.5 1.5v13c0 .83-.67 1.5-1.5 1.5h-1.5c-.83 0-1.5-.67-1.5-1.5v-13z" />
+                </Panel>
+              </Button>
+
+              <!-- Next (Apple Music double rounded triangles) -->
+              <Button Classes="apple-btn"
+                      Command="{Binding NextTrackCommand}"
+                      ToolTip.Tip="Suivant">
+                <PathIcon x:Name="NextIcon"
+                          Width="20"
+                          Height="20"
+                          Foreground="#E6FFFFFF"
+                          Data="M12.9 11.3c.5.35.5 1.05 0 1.4l-7.6 5.3c-.6.4-1.3-.02-1.3-.7V6.7c0-.68.7-1.1 1.3-.7l7.6 5.3zm8.4 0c.5.35.5 1.05 0 1.4l-7.6 5.3c-.6.4-1.3-.02-1.3-.7V6.7c0-.68.7-1.1 1.3-.7l7.6 5.3z" />
+              </Button>
+            </StackPanel>
+
+            <!-- Right: Deezer Volume Toggle -->
+            <Button Grid.Column="2"
+                    Classes="apple-btn"
+                    Classes.active-toggle="{Binding IsVolumeOpen}"
+                    Command="{Binding ToggleVolumePopupCommand}"
+                    PointerWheelChanged="OnVolumeWheelChanged"
+                    ToolTip.Tip="Volume Deezer (Molette ou Clic)">
+              <Panel>
+                <PathIcon x:Name="VolMutedIcon"
+                          Width="18"
+                          Height="18"
+                          Foreground="#FFFFFFFF"
+                          IsVisible="{Binding IsMuted}"
+                          Data="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z" />
+                <PathIcon x:Name="VolActiveIcon"
+                          Width="18"
+                          Height="18"
+                          Foreground="#FFFFFFFF"
+                          IsVisible="{Binding !IsMuted}"
+                          Data="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+              </Panel>
+            </Button>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Floating Deezer Volume Slider Pill -->
+      <Border x:Name="VolumeFlyout"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Bottom"
+              Margin="0,0,14,62"
+              Padding="10,6"
+              CornerRadius="12"
+              Background="#F2141418"
+              BorderBrush="#2CFFFFFF"
+              BorderThickness="1"
+              BoxShadow="0 8 24 0 #99000000"
+              Opacity="0"
+              IsHitTestVisible="{Binding IsVolumeOpen}"
+              PointerWheelChanged="OnVolumeWheelChanged">
+        <Border.Transitions>
+          <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
+            <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+          </Transitions>
+        </Border.Transitions>
+
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="apple-btn"
+                  Padding="4"
+                  Command="{Binding ToggleMuteCommand}"
+                  ToolTip.Tip="Muet">
+            <PathIcon Width="14"
+                      Height="14"
+                      Foreground="#FFFFFFFF"
+                      Data="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z" />
+          </Button>
+
+          <Slider Classes="vol-slider"
+                  Width="105"
+                  Minimum="0"
+                  Maximum="100"
+                  Value="{Binding Volume, Mode=TwoWay}"
+                  IsEnabled="{Binding IsVolumeAvailable}"
+                  VerticalAlignment="Center" />
+
+          <TextBlock Width="34"
+                     FontSize="11"
+                     Foreground="#CCFFFFFF"
+                     VerticalAlignment="Center"
+                     TextAlignment="Right"
+                     IsVisible="{Binding IsVolumeAvailable}"
+                     Text="{Binding Volume, StringFormat='{}{0:0}%'}" />
+
+          <TextBlock FontSize="10"
+                     Foreground="#88FFFFFF"
+                     VerticalAlignment="Center"
+                     IsVisible="{Binding !IsVolumeAvailable}"
+                     Text="Inactif" />
+        </StackPanel>
+      </Border>
+
+      <!-- Layer 2b: Minimalist Top-Right Window Controls (visible on hover) -->
+      <Border x:Name="WindowControlsOverlay"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Top"
+              Margin="0,12,14,0"
+              Opacity="0"
+              IsHitTestVisible="{Binding IsControlsVisible}">
+        <Border.Transitions>
+          <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.22" Easing="CubicEaseOut" />
+            <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" />
+          </Transitions>
+        </Border.Transitions>
+
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <!-- Update Available Badge Button (auto-shown when a newer GitHub release is detected) -->
+          <Button Classes="win-btn"
+                  IsVisible="{Binding IsUpdateAvailable}"
+                  Command="{Binding OpenUpdatePanelCommand}"
+                  Opacity="1.0"
+                  ToolTip.Tip="Nouvelle mise à jour disponible !">
+            <PathIcon Width="12"
+                      Height="12"
+                      Foreground="#FF5CE68A"
+                      Data="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z" />
+          </Button>
+
+          <!-- Minimize -->
+          <Button Classes="win-btn"
+                  Click="OnMinimizeButtonClick"
+                  ToolTip.Tip="Réduire">
+            <PathIcon Width="11"
+                      Height="11"
+                      Foreground="#E6FFFFFF"
+                      Data="M3 11h18v2H3z" />
+          </Button>
+
+          <!-- Fullscreen Toggle -->
+          <Button Classes="win-btn"
+                  Command="{Binding ToggleFullScreenCommand}"
+                  ToolTip.Tip="Plein écran (F11)">
+            <Panel>
+              <PathIcon Width="11"
+                        Height="11"
+                        Foreground="#E6FFFFFF"
+                        IsVisible="{Binding !IsFullScreen}"
+                        Data="M5 10V5h5v1.6H6.6V10H5zm14 0V5h-5v1.6h3.4V10H19zM5 14v5h5v-1.6H6.6V14H5zm14 0v5h-5v-1.6h3.4V14H19z" />
+              <PathIcon Width="11"
+                        Height="11"
+                        Foreground="#E6FFFFFF"
+                        IsVisible="{Binding IsFullScreen}"
+                        Data="M8.4 5v3.4H5V10h5V5H8.4zm7.2 0v5h5V8.4h-3.4V5h-1.6zM5 14v1.6h3.4V19H10v-5H5zm10.6 0v5h1.6v-3.4H20V14h-4.4z" />
+            </Panel>
+          </Button>
+
+          <!-- Close -->
+          <Button Classes="win-btn close-btn"
+                  Click="OnCloseButtonClick"
+                  ToolTip.Tip="Fermer">
+            <PathIcon Width="10"
+                      Height="10"
+                      Foreground="#E6FFFFFF"
+                      Data="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+          </Button>
+        </StackPanel>
+      </Border>
+
+      <!-- Layer 2c: Minimalist Update Overlay (GitHub Repo or Local .exe) -->
+      <Border Background="#B8050508"
+              IsVisible="{Binding IsUpdatePanelOpen}">
+        <Border Width="310"
+                Padding="16,14"
+                CornerRadius="14"
+                Background="#F813141B"
+                BorderBrush="#2EFFFFFF"
+                BorderThickness="1"
+                BoxShadow="0 16 40 0 #B0000000"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="1">
+                <TextBlock Text="Mises à jour"
+                           FontSize="13.5"
+                           FontWeight="Bold"
+                           Foreground="#FFFFFFFF" />
+                <TextBlock Text="{Binding AppCreditText}"
+                           FontSize="11"
+                           Foreground="#88FFFFFF" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Classes="win-btn"
+                      Command="{Binding CloseUpdatePanelCommand}"
+                      ToolTip.Tip="Fermer">
+                <PathIcon Width="10"
+                          Height="10"
+                          Foreground="#CCFFFFFF"
+                          Data="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+              </Button>
+            </Grid>
+
+            <!-- Editable GitHub Repo (owner/repo or full GitHub URL) -->
+            <StackPanel Spacing="4">
+              <TextBlock Text="Dépôt GitHub (modifiable si nouveau repo) :"
+                         FontSize="10.5"
+                         Foreground="#99FFFFFF" />
+              <TextBox Text="{Binding GitHubRepoInput, Mode=TwoWay}"
+                       Watermark="Andypoguito/DeezerMiniPlayer"
+                       FontSize="11.5"
+                       CornerRadius="8"
+                       Padding="8,5"
+                       Background="#18FFFFFF"
+                       BorderBrush="#28FFFFFF"
+                       Foreground="#FFFFFFFF" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding UpdateStatusText}"
+                       FontSize="11"
+                       Foreground="#CCFFFFFF"
+                       TextWrapping="Wrap" />
+
+            <!-- Actions Row -->
+            <Grid ColumnDefinitions="*,8,*">
+              <Button Grid.Column="0"
+                      HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Center"
+                      CornerRadius="8"
+                      Padding="8,6"
+                      FontSize="11.5"
+                      FontWeight="SemiBold"
+                      Background="#24FFFFFF"
+                      Foreground="#FFFFFFFF"
+                      IsEnabled="{Binding !IsBusyUpdating}"
+                      Command="{Binding CheckGitHubUpdatesCommand}"
+                      Content="Vérifier GitHub" />
+
+              <Button Grid.Column="2"
+                      HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Center"
+                      CornerRadius="8"
+                      Padding="8,6"
+                      FontSize="11.5"
+                      FontWeight="SemiBold"
+                      Background="#24FFFFFF"
+                      Foreground="#FFFFFFFF"
+                      IsEnabled="{Binding !IsBusyUpdating}"
+                      Click="OnPickLocalExeUpdateClick"
+                      Content="Depuis un .exe..." />
+            </Grid>
+
+            <!-- 1-Click Install Button when GitHub release is available -->
+            <Button HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    CornerRadius="8"
+                    Padding="8,7"
+                    FontSize="12"
+                    FontWeight="Bold"
+                    Background="#F2FFFFFF"
+                    Foreground="#FF0D0E13"
+                    IsVisible="{Binding IsUpdateAvailable}"
+                    IsEnabled="{Binding !IsBusyUpdating}"
+                    Command="{Binding InstallGitHubUpdateCommand}"
+                    Content="{Binding LatestUpdateVersion, StringFormat='Installer la v{0} maintenant'}" />
+          </StackPanel>
+        </Border>
+      </Border>
+
+      <!-- Layer 3: Frameless Resize Grips (hidden in FullScreen) -->
+      <Grid IsVisible="{Binding !IsFullScreen}">
+        <Border Height="5" VerticalAlignment="Top" Background="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnResizeNorth" />
+        <Border Height="5" VerticalAlignment="Bottom" Background="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnResizeSouth" />
+        <Border Width="5" HorizontalAlignment="Left" Background="Transparent" Cursor="SizeWestEast" PointerPressed="OnResizeWest" />
+        <Border Width="5" HorizontalAlignment="Right" Background="Transparent" Cursor="SizeWestEast" PointerPressed="OnResizeEast" />
+        <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" PointerPressed="OnResizeNorthWest" />
+        <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" PointerPressed="OnResizeNorthEast" />
+        <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" PointerPressed="OnResizeSouthWest" />
+        <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" PointerPressed="OnResizeSouthEast" />
+      </Grid>
+    </Grid>
+  </Border>
+</Window>
