@@ -24,6 +24,8 @@ The standalone executable is generated in dist\DeezerMiniPlayer-Setup.exe.
 
 This application was developed in part with Gemini.
 
+
+-------------------------------------
 FR : 
 # Deezer Mini Player
 
