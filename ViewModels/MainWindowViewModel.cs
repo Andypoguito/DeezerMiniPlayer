@@ -490,8 +490,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             try
             {
                 using var ms = new MemoryStream(imageBytes, writable: false);
-                // Decode directly to 440px width instead of full 1000x1000: saves ~4.5 MB uncompressed bitmap RAM per track!
-                AlbumArt = Bitmap.DecodeToWidth(ms, 440, BitmapInterpolationMode.HighQuality);
+                // Decode directly to 380px width (only ~560 KB RGBA instead of 4 MB, MediumQuality avoids Skia cubic mipmap bloat)
+                AlbumArt = Bitmap.DecodeToWidth(ms, 380, BitmapInterpolationMode.MediumQuality);
             }
             catch
             {

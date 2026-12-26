@@ -20,6 +20,7 @@ public sealed class WindowsMediaService : IMediaService
     private Timer? _positionTimer;
 
     private string? _lastTrackKey;
+    private bool _lastTrackHadThumbnail;
     private TimeSpan _anchorPosition = TimeSpan.Zero;
     private DateTimeOffset _anchorUtc = DateTimeOffset.UtcNow;
     private TimeSpan _duration = TimeSpan.Zero;
@@ -250,6 +251,7 @@ public sealed class WindowsMediaService : IMediaService
             lock (_syncLock)
             {
                 _lastTrackKey = null;
+                _lastTrackHadThumbnail = false;
                 _currentTrack = null;
                 _anchorPosition = TimeSpan.Zero;
                 _duration = TimeSpan.Zero;
@@ -359,14 +361,28 @@ public sealed class WindowsMediaService : IMediaService
             if (string.IsNullOrEmpty(title) && string.IsNullOrEmpty(artist))
                 return;
 
+            var candidateKey = $"{artist.ToLowerInvariant()}|{title.ToLowerInvariant()}|{album.ToLowerInvariant()}";
+
+            bool needThumbnail;
+            lock (_syncLock)
+            {
+                bool sameTrack = string.Equals(_lastTrackKey, candidateKey, StringComparison.Ordinal);
+                if (sameTrack && (_lastTrackHadThumbnail || props.Thumbnail is null))
+                {
+                    // Skip redundant WinRT stream allocations when Deezer re-emits unchanged MediaProperties
+                    return;
+                }
+                needThumbnail = props.Thumbnail is not null;
+            }
+
             byte[]? thumbnailBytes = null;
-            if (props.Thumbnail is not null)
+            if (needThumbnail && props.Thumbnail is not null)
             {
                 try
                 {
                     using var ras = await props.Thumbnail.OpenReadAsync();
                     using var stream = ras.AsStreamForRead();
-                    using var ms = new MemoryStream();
+                    using var ms = new MemoryStream((int)Math.Min(ras.Size, 262144));
                     await stream.CopyToAsync(ms, _disposeCts.Token);
                     thumbnailBytes = ms.ToArray();
                 }
@@ -395,6 +411,7 @@ public sealed class WindowsMediaService : IMediaService
             {
                 isNewTrack = !string.Equals(_lastTrackKey, track.TrackKey, StringComparison.Ordinal);
                 _lastTrackKey = track.TrackKey;
+                _lastTrackHadThumbnail = thumbnailBytes is { Length: > 0 };
                 // Do not retain raw ThumbnailBytes long-term in _currentTrack after dispatching to UI
                 _currentTrack = track with { ThumbnailBytes = null };
 
@@ -537,7 +554,7 @@ public sealed class WindowsMediaService : IMediaService
 
         if (_isPlaying)
         {
-            _positionTimer.Change(0, 150);
+            _positionTimer.Change(0, 250);
         }
         else
         {

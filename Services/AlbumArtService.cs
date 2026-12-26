@@ -17,7 +17,25 @@ public sealed record HighResCoverResult(byte[]? CoverBytes, TimeSpan Duration);
 
 public sealed class AlbumArtService : IDisposable
 {
-    private const int MaxCacheEntries = 6;
+    private const int MaxCacheEntries = 2;
+    private const int MeshW = 160;
+    private const int MeshH = 100;
+    private const int MeshCount = MeshW * MeshH;
+    private const int SampleSize = 48;
+
+    // Reusable scratch buffers so mesh generation allocates 0 temporary arrays on the heap
+    private static readonly object MeshBufferLock = new();
+    private static readonly float[] BufR = new float[MeshCount];
+    private static readonly float[] BufG = new float[MeshCount];
+    private static readonly float[] BufB = new float[MeshCount];
+    private static readonly float[] TmpR = new float[MeshCount];
+    private static readonly float[] TmpG = new float[MeshCount];
+    private static readonly float[] TmpB = new float[MeshCount];
+    private static readonly float[] SrcR = new float[SampleSize * SampleSize];
+    private static readonly float[] SrcG = new float[SampleSize * SampleSize];
+    private static readonly float[] SrcB = new float[SampleSize * SampleSize];
+    private static readonly byte[] SrcBytes = new byte[SampleSize * SampleSize * 4];
+    private static readonly byte[] OutBytes = new byte[MeshCount * 4];
 
     private readonly ConcurrentDictionary<string, HighResCoverResult> _hdCache = new(StringComparer.Ordinal);
     private bool _disposed;
@@ -64,7 +82,7 @@ public sealed class AlbumArtService : IDisposable
                 ?? items[0];
 
             var duration = best.Duration > 0 ? TimeSpan.FromSeconds(best.Duration) : TimeSpan.Zero;
-            var coverUrl = best.Album?.CoverXl ?? best.Album?.CoverBig;
+            var coverUrl = best.Album?.CoverBig ?? best.Album?.CoverXl;
 
             byte[]? bytes = null;
             if (!string.IsNullOrWhiteSpace(coverUrl))
@@ -107,152 +125,124 @@ public sealed class AlbumArtService : IDisposable
 
     /// <summary>
     /// Generates a studio-grade 32-bit float Gaussian-diffused + vibrancy-boosted + TPDF-dithered
-    /// Apple Music mesh backdrop texture (256x160 = only 160 KB RAM, zero 8-bit banding, 144 FPS GPU rendering).
+    /// Apple Music mesh backdrop texture (160x100 = only 64 KB RAM, zero heap scratch allocations, zero 8-bit banding).
     /// </summary>
     public static Bitmap CreateMeshBackdropBitmap(Bitmap? albumArt)
     {
-        const int outW = 256;
-        const int outH = 160;
-        const int count = outW * outH;
-
-        var fR = new float[count];
-        var fG = new float[count];
-        var fB = new float[count];
-
-        if (albumArt is null)
+        lock (MeshBufferLock)
         {
-            // Sleek dark obsidian ambient gradient when idle (with anti-banding dithering)
+            const int outW = MeshW;
+            const int outH = MeshH;
+
+            if (albumArt is null)
+            {
+                for (int y = 0; y < outH; y++)
+                {
+                    float ny = y / (float)(outH - 1);
+                    for (int x = 0; x < outW; x++)
+                    {
+                        float nx = x / (float)(outW - 1);
+                        float glow1 = MathF.Exp(-((nx - 0.22f) * (nx - 0.22f) + (ny - 0.24f) * (ny - 0.24f)) * 2.6f);
+                        float glow2 = MathF.Exp(-((nx - 0.80f) * (nx - 0.80f) + (ny - 0.78f) * (ny - 0.78f)) * 2.4f);
+
+                        int i = y * outW + x;
+                        BufR[i] = 10f + 18f * glow1 + 12f * glow2;
+                        BufG[i] = 11f + 20f * glow1 + 13f * glow2;
+                        BufB[i] = 16f + 30f * glow1 + 22f * glow2;
+                    }
+                }
+
+                return PackDitheredBitmapLocked(outW, outH);
+            }
+
+            const int srcSize = SampleSize;
+            using var scaled = albumArt.CreateScaledBitmap(new PixelSize(srcSize, srcSize), BitmapInterpolationMode.LowQuality);
+            int srcStride = srcSize * 4;
+            var pin = GCHandle.Alloc(SrcBytes, GCHandleType.Pinned);
+            try
+            {
+                scaled.CopyPixels(new PixelRect(0, 0, srcSize, srcSize), pin.AddrOfPinnedObject(), SrcBytes.Length, srcStride);
+            }
+            finally
+            {
+                pin.Free();
+            }
+
+            for (int i = 0; i < srcSize * srcSize; i++)
+            {
+                byte b = SrcBytes[i * 4];
+                byte g = SrcBytes[i * 4 + 1];
+                byte r = SrcBytes[i * 4 + 2];
+
+                RgbToHsl(r, g, b, out double h, out double s, out double l);
+
+                if (s >= 0.08)
+                {
+                    if (h >= 42.0 && h <= 74.0)
+                        h -= 8.0;
+
+                    s = Math.Clamp(Math.Pow(s, 0.72) * 1.25, 0.25, 0.92);
+                }
+
+                l = Math.Clamp(0.10 + (l * 0.42), 0.10, 0.50);
+
+                HslToRgbFloat(h, s, l, out float rf, out float gf, out float bf);
+                SrcR[i] = rf;
+                SrcG[i] = gf;
+                SrcB[i] = bf;
+            }
+
             for (int y = 0; y < outH; y++)
             {
-                float ny = y / (float)(outH - 1);
+                float v = y / (float)(outH - 1);
                 for (int x = 0; x < outW; x++)
                 {
-                    float nx = x / (float)(outW - 1);
-                    float glow1 = MathF.Exp(-((nx - 0.22f) * (nx - 0.22f) + (ny - 0.24f) * (ny - 0.24f)) * 2.6f);
-                    float glow2 = MathF.Exp(-((nx - 0.80f) * (nx - 0.80f) + (ny - 0.78f) * (ny - 0.78f)) * 2.4f);
+                    float u = x / (float)(outW - 1);
 
-                    int i = y * outW + x;
-                    fR[i] = 10f + 18f * glow1 + 12f * glow2;
-                    fG[i] = 11f + 20f * glow1 + 13f * glow2;
-                    fB[i] = 16f + 30f * glow1 + 22f * glow2;
+                    float warpU = u + 0.07f * MathF.Sin(v * MathF.PI * 1.5f);
+                    float warpV = v + 0.07f * MathF.Cos(u * MathF.PI * 1.5f);
+
+                    float su1 = 0.09f + Math.Clamp(warpU, 0f, 1f) * 0.82f;
+                    float sv1 = 0.09f + Math.Clamp(warpV, 0f, 1f) * 0.82f;
+                    SampleBilinear(SrcR, SrcG, SrcB, srcSize, su1, sv1, out float r1, out float g1, out float b1);
+
+                    float su2 = 0.12f + Math.Clamp(1f - v, 0f, 1f) * 0.76f;
+                    float sv2 = 0.12f + Math.Clamp(u, 0f, 1f) * 0.76f;
+                    SampleBilinear(SrcR, SrcG, SrcB, srcSize, su2, sv2, out float r2, out float g2, out float b2);
+
+                    int idx = y * outW + x;
+                    BufR[idx] = (r1 * 0.70f) + (r2 * 0.30f);
+                    BufG[idx] = (g1 * 0.70f) + (g2 * 0.30f);
+                    BufB[idx] = (b1 * 0.70f) + (b2 * 0.30f);
                 }
             }
 
-            return PackDitheredBitmap(fR, fG, fB, outW, outH);
-        }
-
-        // 1. Sample a 64x64 color grid from the inner 84% of the album cover (skips white/black outer borders)
-        const int srcSize = 64;
-        using var scaled = albumArt.CreateScaledBitmap(new PixelSize(srcSize, srcSize), BitmapInterpolationMode.MediumQuality);
-        int srcStride = srcSize * 4;
-        var srcBytes = new byte[srcStride * srcSize];
-        var pin = GCHandle.Alloc(srcBytes, GCHandleType.Pinned);
-        try
-        {
-            scaled.CopyPixels(new PixelRect(0, 0, srcSize, srcSize), pin.AddrOfPinnedObject(), srcBytes.Length, srcStride);
-        }
-        finally
-        {
-            pin.Free();
-        }
-
-        // Pre-boost vibrancy & normalize brightness of source samples in float space
-        var srcR = new float[srcSize * srcSize];
-        var srcG = new float[srcSize * srcSize];
-        var srcB = new float[srcSize * srcSize];
-
-        double avgSat = 0;
-        for (int i = 0; i < srcSize * srcSize; i++)
-        {
-            byte b = srcBytes[i * 4];
-            byte g = srcBytes[i * 4 + 1];
-            byte r = srcBytes[i * 4 + 2];
-
-            RgbToHsl(r, g, b, out double h, out double s, out double l);
-            avgSat += s;
-
-            if (s >= 0.08)
+            for (int pass = 0; pass < 3; pass++)
             {
-                // Avoid muddy olive-brown on darkened yellow/gold covers
-                if (h >= 42.0 && h <= 74.0)
-                    h -= 8.0;
-
-                // Boost chromatic saturation like Apple Music's lyric shader
-                s = Math.Clamp(Math.Pow(s, 0.72) * 1.25, 0.25, 0.92);
+                BoxBlurHorizontal(BufR, BufG, BufB, TmpR, TmpG, TmpB, outW, outH, radius: 17);
+                BoxBlurVertical(TmpR, TmpG, TmpB, BufR, BufG, BufB, outW, outH, radius: 13);
             }
 
-            // Compress lightness into velvety luminous mid-dark range (never blown-out white, never pitch black)
-            l = Math.Clamp(0.10 + (l * 0.42), 0.10, 0.50);
-
-            HslToRgbFloat(h, s, l, out float rf, out float gf, out float bf);
-            srcR[i] = rf;
-            srcG[i] = gf;
-            srcB[i] = bf;
-        }
-
-        // 2. Map onto 256x160 canvas using Apple Music's dual-layer organic swirl/zoom projection
-        // Layer A: 1.24x zoomed spatial cover + gentle organic wave warp
-        // Layer B: 35% rotated/mirrored accent blend for lush multi-directional color flow
-        for (int y = 0; y < outH; y++)
-        {
-            float v = y / (float)(outH - 1);
-            for (int x = 0; x < outW; x++)
+            for (int y = 0; y < outH; y++)
             {
-                float u = x / (float)(outW - 1);
+                float ny = (y / (float)(outH - 1)) - 0.44f;
+                float bottomShade = y > outH * 0.62f ? (y - outH * 0.62f) / (outH * 0.38f) : 0f;
 
-                float warpU = u + 0.07f * MathF.Sin(v * MathF.PI * 1.5f);
-                float warpV = v + 0.07f * MathF.Cos(u * MathF.PI * 1.5f);
+                for (int x = 0; x < outW; x++)
+                {
+                    float nx = (x / (float)(outW - 1)) - 0.50f;
+                    float dist2 = (nx * nx * 0.85f) + (ny * ny * 1.05f);
+                    float vignette = Math.Clamp(1.04f - (dist2 * 0.55f) - (bottomShade * 0.16f), 0.58f, 1.04f);
 
-                // Crop inner 82% of cover [0.09 .. 0.91]
-                float su1 = 0.09f + Math.Clamp(warpU, 0f, 1f) * 0.82f;
-                float sv1 = 0.09f + Math.Clamp(warpV, 0f, 1f) * 0.82f;
-                SampleBilinear(srcR, srcG, srcB, srcSize, su1, sv1, out float r1, out float g1, out float b1);
-
-                // Complementary rotated sample for rich color interplay
-                float su2 = 0.12f + Math.Clamp(1f - v, 0f, 1f) * 0.76f;
-                float sv2 = 0.12f + Math.Clamp(u, 0f, 1f) * 0.76f;
-                SampleBilinear(srcR, srcG, srcB, srcSize, su2, sv2, out float r2, out float g2, out float b2);
-
-                int idx = y * outW + x;
-                fR[idx] = (r1 * 0.70f) + (r2 * 0.30f);
-                fG[idx] = (g1 * 0.70f) + (g2 * 0.30f);
-                fB[idx] = (b1 * 0.70f) + (b2 * 0.30f);
+                    int idx = y * outW + x;
+                    BufR[idx] *= vignette;
+                    BufG[idx] *= vignette;
+                    BufB[idx] *= vignette;
+                }
             }
+
+            return PackDitheredBitmapLocked(outW, outH);
         }
-
-        // 3. Three-pass separable float box blur (radius = 28px on 256x160 -> equivalent to ~260px true Gaussian blur on HD!)
-        // Completely melts all recognizable shapes into pure liquid-silk color clouds in < 1.2ms!
-        var tmpR = new float[count];
-        var tmpG = new float[count];
-        var tmpB = new float[count];
-
-        for (int pass = 0; pass < 3; pass++)
-        {
-            BoxBlurHorizontal(fR, fG, fB, tmpR, tmpG, tmpB, outW, outH, radius: 26);
-            BoxBlurVertical(tmpR, tmpG, tmpB, fR, fG, fB, outW, outH, radius: 20);
-        }
-
-        // 4. Subtle cinema vignette (keeps center luminous behind the cover, gently grounds outer corners & bottom controls)
-        for (int y = 0; y < outH; y++)
-        {
-            float ny = (y / (float)(outH - 1)) - 0.44f;
-            float bottomShade = y > outH * 0.62f ? (y - outH * 0.62f) / (outH * 0.38f) : 0f;
-
-            for (int x = 0; x < outW; x++)
-            {
-                float nx = (x / (float)(outW - 1)) - 0.50f;
-                float dist2 = (nx * nx * 0.85f) + (ny * ny * 1.05f);
-                float vignette = Math.Clamp(1.04f - (dist2 * 0.55f) - (bottomShade * 0.16f), 0.58f, 1.04f);
-
-                int idx = y * outW + x;
-                fR[idx] *= vignette;
-                fG[idx] *= vignette;
-                fB[idx] *= vignette;
-            }
-        }
-
-        // 5. Studio TPDF dithering in 32-bit float space -> eliminates 100% of 8-bit color banding!
-        return PackDitheredBitmap(fR, fG, fB, outW, outH);
     }
 
     private static void SampleBilinear(
@@ -361,15 +351,13 @@ public sealed class AlbumArtService : IDisposable
         }
     }
 
-    private static Bitmap PackDitheredBitmap(float[] fR, float[] fG, float[] fB, int w, int h)
+    private static Bitmap PackDitheredBitmapLocked(int w, int h)
     {
         var wb = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
         using var fb = wb.Lock();
 
         int count = w * h;
-        var outBytes = new byte[count * 4];
 
-        // Fast deterministic xorshift PRNG for Triangular Probability Density Function (TPDF) dithering (±1.15 LSB)
         uint state = 0x9E3779B9u;
         for (int i = 0; i < count; i++)
         {
@@ -385,21 +373,21 @@ public sealed class AlbumArtService : IDisposable
 
             float dither = (u1 + u2 - 1.0f) * 1.15f;
 
-            outBytes[i * 4]     = (byte)Math.Clamp((int)MathF.Round(fB[i] + dither), 0, 255);
-            outBytes[i * 4 + 1] = (byte)Math.Clamp((int)MathF.Round(fG[i] + dither), 0, 255);
-            outBytes[i * 4 + 2] = (byte)Math.Clamp((int)MathF.Round(fR[i] + dither), 0, 255);
-            outBytes[i * 4 + 3] = 255;
+            OutBytes[i * 4]     = (byte)Math.Clamp((int)MathF.Round(BufB[i] + dither), 0, 255);
+            OutBytes[i * 4 + 1] = (byte)Math.Clamp((int)MathF.Round(BufG[i] + dither), 0, 255);
+            OutBytes[i * 4 + 2] = (byte)Math.Clamp((int)MathF.Round(BufR[i] + dither), 0, 255);
+            OutBytes[i * 4 + 3] = 255;
         }
 
         if (fb.RowBytes == w * 4)
         {
-            Marshal.Copy(outBytes, 0, fb.Address, outBytes.Length);
+            Marshal.Copy(OutBytes, 0, fb.Address, OutBytes.Length);
         }
         else
         {
             for (int y = 0; y < h; y++)
             {
-                Marshal.Copy(outBytes, y * w * 4, fb.Address + (y * fb.RowBytes), w * 4);
+                Marshal.Copy(OutBytes, y * w * 4, fb.Address + (y * fb.RowBytes), w * 4);
             }
         }
 

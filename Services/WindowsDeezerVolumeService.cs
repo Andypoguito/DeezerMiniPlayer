@@ -2,22 +2,33 @@ using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Threading;
 
 namespace DeezerMiniPlayer.Services;
 
 [SupportedOSPlatform("windows10.0.19041.0")]
 public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSessionEventsHandler, IMMNotificationClient
 {
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+
+    [DllImport("kernel32.dll", SetLastError = false)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = false)]
+    private static extern bool QueryFullProcessImageNameW(IntPtr hProcess, int dwFlags, char[] lpExeName, ref int lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = false)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    private static readonly char[] PathBuffer = new char[512];
+
     private readonly object _syncLock = new();
     private readonly List<AudioSessionControl> _deezerSessions = new();
 
     private MMDeviceEnumerator? _deviceEnumerator;
     private MMDevice? _defaultDevice;
     private AudioSessionControl? _primarySession;
-    private Timer? _discoveryTimer;
 
     private float _volume = 1.0f;
     private bool _isMuted;
@@ -36,7 +47,6 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
         {
             _deviceEnumerator = new MMDeviceEnumerator();
             _deviceEnumerator.RegisterEndpointNotificationCallback(this);
-            _discoveryTimer = new Timer(_ => RefreshSession(), null, Timeout.Infinite, Timeout.Infinite);
             RefreshSession();
         }
         catch
@@ -73,7 +83,7 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
                 for (int i = 0; i < sessions.Count; i++)
                 {
                     var session = sessions[i];
-                    if (IsDeezerSession(session))
+                    if (IsDeezerSessionZeroAllocLocked(session))
                     {
                         _deezerSessions.Add(session);
                         if (bestActive is null || session.State == AudioSessionState.AudioSessionStateActive)
@@ -100,15 +110,6 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
             {
                 ReleaseSessionsLocked();
                 available = false;
-            }
-
-            // Poll gently ONLY when Deezer's audio session isn't present yet
-            if (_discoveryTimer is not null)
-            {
-                if (available)
-                    _discoveryTimer.Change(Timeout.Infinite, Timeout.Infinite);
-                else
-                    _discoveryTimer.Change(2500, 2500);
             }
         }
 
@@ -145,7 +146,6 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
                     }
                     catch
                     {
-                        // Session may have died
                     }
                 }
 
@@ -196,7 +196,6 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
                     }
                     catch
                     {
-                        // Session may have died
                     }
                 }
 
@@ -216,35 +215,38 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
         VolumeChanged?.Invoke(_volume, _isMuted, _isAvailable);
     }
 
-    public void ToggleMute()
-    {
-        SetMuted(!_isMuted);
-    }
+    public void ToggleMute() => SetMuted(!_isMuted);
 
-    private static bool IsDeezerSession(AudioSessionControl session)
+    /// <summary>
+    /// Checks process image path via lightweight Win32 QueryFullProcessImageNameW instead of
+    /// Process.GetProcessById (which allocates ~500 KB of NtQuerySystemInformation snapshots per call!).
+    /// Must be called inside _syncLock (reuses static PathBuffer).
+    /// </summary>
+    private static bool IsDeezerSessionZeroAllocLocked(AudioSessionControl session)
     {
         try
         {
             var pid = (int)session.GetProcessID;
             if (pid > 0)
             {
-                try
+                IntPtr hProc = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+                if (hProc != IntPtr.Zero)
                 {
-                    using var process = Process.GetProcessById(pid);
-                    if (process.ProcessName.Contains("deezer", StringComparison.OrdinalIgnoreCase))
-                        return true;
+                    try
+                    {
+                        int len = PathBuffer.Length;
+                        if (QueryFullProcessImageNameW(hProc, 0, PathBuffer, ref len) && len > 0)
+                        {
+                            var span = new ReadOnlySpan<char>(PathBuffer, 0, len);
+                            if (span.Contains("deezer".AsSpan(), StringComparison.OrdinalIgnoreCase))
+                                return true;
+                        }
+                    }
+                    finally
+                    {
+                        CloseHandle(hProc);
+                    }
                 }
-                catch
-                {
-                    // Process exited or access denied
-                }
-            }
-
-            var displayName = session.DisplayName;
-            if (!string.IsNullOrEmpty(displayName) &&
-                displayName.Contains("deezer", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
             }
 
             var identifier = session.GetSessionIdentifier;
@@ -256,7 +258,6 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
         }
         catch
         {
-            // Ignore malformed session
         }
 
         return false;
@@ -274,32 +275,24 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
     {
         if (_primarySession is not null)
         {
-            try
-            {
-                _primarySession.UnRegisterEventClient(this);
-            }
-            catch
-            {
-                // Ignore
-            }
+            try { _primarySession.UnRegisterEventClient(this); } catch { }
             _primarySession = null;
         }
 
         foreach (var session in _deezerSessions)
         {
-            try
-            {
-                session.Dispose();
-            }
-            catch
-            {
-                // Ignore
-            }
+            try { session.Dispose(); } catch { }
         }
         _deezerSessions.Clear();
+
+        if (_defaultDevice is not null)
+        {
+            try { _defaultDevice.AudioSessionManager?.Dispose(); } catch { }
+            try { _defaultDevice.Dispose(); } catch { }
+            _defaultDevice = null;
+        }
     }
 
-    // IAudioSessionEventsHandler
     public void OnVolumeChanged(float volume, bool isMuted)
     {
         NotifyChanged(Math.Clamp(volume, 0f, 1f), isMuted, true);
@@ -318,12 +311,8 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
         }
     }
 
-    public void OnSessionDisconnected(AudioSessionDisconnectReason disconnectReason)
-    {
-        RefreshSession();
-    }
+    public void OnSessionDisconnected(AudioSessionDisconnectReason disconnectReason) => RefreshSession();
 
-    // IMMNotificationClient
     public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
     {
         if (flow == DataFlow.Render && role == Role.Multimedia)
@@ -346,24 +335,11 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
 
         lock (_syncLock)
         {
-            _discoveryTimer?.Dispose();
-            _discoveryTimer = null;
-
             ReleaseSessionsLocked();
-
-            _defaultDevice?.Dispose();
-            _defaultDevice = null;
 
             if (_deviceEnumerator is not null)
             {
-                try
-                {
-                    _deviceEnumerator.UnregisterEndpointNotificationCallback(this);
-                }
-                catch
-                {
-                    // Ignore
-                }
+                try { _deviceEnumerator.UnregisterEndpointNotificationCallback(this); } catch { }
                 _deviceEnumerator.Dispose();
                 _deviceEnumerator = null;
             }

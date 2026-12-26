@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.Transformation;
 using Avalonia.Platform.Storage;
@@ -11,15 +12,24 @@ using DeezerMiniPlayer.ViewModels;
 using System;
 using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace DeezerMiniPlayer.Views;
 
 public partial class MainWindow : Window
 {
+    private const int DwmwaWindowCornerPreference = 33;
+    private const int DwmwcpDoNotRound = 1;
+    private const int DwmwcpRound = 2;
+
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
     private MainWindowViewModel? _viewModel;
     private readonly DispatcherTimer _hideControlsTimer;
     private readonly DispatcherTimer _smoothScrollTimer;
     private readonly DispatcherTimer _backdropCommitTimer;
+    private readonly ScaleTransform _progressScaleTransform = new(0.0, 1.0);
 
     private double _scrollStartY;
     private double _scrollTargetY;
@@ -33,6 +43,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        if (ProgressFillBar is not null)
+        {
+            ProgressFillBar.RenderTransform = _progressScaleTransform;
+        }
 
         Resources["LyricFontSize"] = 16.0;
         Resources["PlainLyricFontSize"] = 13.5;
@@ -91,6 +106,7 @@ public partial class MainWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        ApplyNativeWindowCornerPreference(WindowState == WindowState.FullScreen);
         UpdateResponsiveLayout();
         ApplyVisualStates();
         UpdateProgressBarWidth();
@@ -235,11 +251,26 @@ public partial class MainWindow : Window
 
     private void UpdateWindowChromeForState(bool isFullScreen)
     {
-        if (RootBorder is null)
+        ApplyNativeWindowCornerPreference(isFullScreen);
+    }
+
+    private void ApplyNativeWindowCornerPreference(bool isFullScreen)
+    {
+        if (!OperatingSystem.IsWindows())
             return;
 
-        RootBorder.CornerRadius = isFullScreen ? new CornerRadius(0) : new CornerRadius(18);
-        RootBorder.BorderThickness = isFullScreen ? new Thickness(0) : new Thickness(1);
+        try
+        {
+            var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle != IntPtr.Zero)
+            {
+                int pref = isFullScreen ? DwmwcpDoNotRound : DwmwcpRound;
+                _ = DwmSetWindowAttribute(handle, DwmwaWindowCornerPreference, ref pref, sizeof(int));
+            }
+        }
+        catch
+        {
+        }
     }
 
     private void UpdateResponsiveLayout()
@@ -274,10 +305,6 @@ public partial class MainWindow : Window
             ProgressTrackBar.Width = barWidth;
             ProgressTrackBar.Height = barHeight;
             ProgressTrackBar.CornerRadius = new CornerRadius(barHeight * 0.5);
-            if (ProgressFillBar is not null)
-            {
-                ProgressFillBar.CornerRadius = new CornerRadius(barHeight * 0.5);
-            }
             UpdateProgressBarWidth();
         }
 
@@ -322,11 +349,11 @@ public partial class MainWindow : Window
 
     private void UpdateProgressBarWidth()
     {
-        if (ProgressTrackBar is null || ProgressFillBar is null)
-            return;
-
         double ratio = Math.Clamp(_viewModel?.ProgressRatio ?? 0.0, 0.0, 1.0);
-        ProgressFillBar.Width = ProgressTrackBar.Width * ratio;
+        if (Math.Abs(_progressScaleTransform.ScaleX - ratio) >= 0.001)
+        {
+            _progressScaleTransform.ScaleX = ratio;
+        }
     }
 
     private void OnProgressBarPointerPressed(object? sender, PointerPressedEventArgs e)

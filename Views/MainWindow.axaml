@@ -12,8 +12,10 @@
         WindowStartupLocation="CenterScreen"
         SystemDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
-        TransparencyLevelHint="Transparent"
-        Background="Transparent"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        TransparencyLevelHint="None"
+        Background="#FF090A0F"
         Topmost="{Binding IsAlwaysOnTop}"
         CanResize="True">
 
@@ -194,29 +196,28 @@
     </ContextMenu>
   </Window.ContextMenu>
 
-  <!-- Root 100% Opaque Rounded Surface with Dithered Float-Gaussian Apple Music Mesh Backdrop -->
+  <!-- Root 100% Opaque Surface (Hardware DWM rounded corners on Windows 11 = zero alpha swapchain bloat) -->
   <Border x:Name="RootBorder"
-          CornerRadius="18"
-          BorderThickness="1"
-          BorderBrush="#22FFFFFF"
+          CornerRadius="0"
+          BorderThickness="0"
           Background="#FF090A0F"
           ClipToBounds="True"
           PointerPressed="OnRootPointerPressed"
           DoubleTapped="OnRootDoubleTapped">
 
     <Grid>
-      <!-- Layer 0: GPU-Crossfaded Dithered Apple Music Mesh Textures (zero banding, 144 FPS) -->
+      <!-- Layer 0: GPU-Crossfaded Dithered Apple Music Mesh Textures (Hardware GL_LINEAR = 0 extra cache bytes) -->
       <Grid IsHitTestVisible="False">
         <Image x:Name="BackdropImageBase"
                Stretch="Fill"
-               RenderOptions.BitmapInterpolationMode="HighQuality" />
+               RenderOptions.BitmapInterpolationMode="LowQuality" />
         <Image x:Name="BackdropImageTop"
                Stretch="Fill"
                Opacity="0"
-               RenderOptions.BitmapInterpolationMode="HighQuality">
+               RenderOptions.BitmapInterpolationMode="LowQuality">
           <Image.Transitions>
             <Transitions>
-              <DoubleTransition Property="Opacity" Duration="0:0:0.70" Easing="CubicEaseOut" />
+              <DoubleTransition Property="Opacity" Duration="0:0:0.65" Easing="CubicEaseOut" />
             </Transitions>
           </Image.Transitions>
         </Image>
@@ -238,10 +239,10 @@
             </Transitions>
           </StackPanel.Transitions>
 
-          <!-- Crisp Rounded Album Art Card (zero white border, HighQuality interpolation) -->
+          <!-- Crisp Rounded Album Art Card (tight shadow FBO, MediumQuality GPU filtering) -->
           <Border x:Name="AlbumShadowHost"
                   CornerRadius="14"
-                  BoxShadow="0 20 50 0 #78000000"
+                  BoxShadow="0 8 18 0 #66000000"
                   HorizontalAlignment="Center"
                   IsHitTestVisible="False">
             <Border x:Name="AlbumArtFrame"
@@ -255,7 +256,7 @@
                 <!-- High-Quality Album Cover -->
                 <Image Source="{Binding AlbumArt}"
                        Stretch="UniformToFill"
-                       RenderOptions.BitmapInterpolationMode="HighQuality"
+                       RenderOptions.BitmapInterpolationMode="MediumQuality"
                        IsVisible="{Binding AlbumArt, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
                 <!-- Clean Minimal Fallback Tile with Custom Brand Logo (no text) -->
@@ -273,7 +274,7 @@
             </Border>
           </Border>
 
-          <!-- Always-Visible Thin Progress Bar right under the cover -->
+          <!-- Always-Visible Thin Progress Bar (GPU ScaleTransform = 0 layout invalidations per tick) -->
           <Border x:Name="ProgressTrackHitBox"
                   Background="Transparent"
                   Padding="0,5"
@@ -287,9 +288,8 @@
                     Background="#28FFFFFF"
                     ClipToBounds="True">
               <Border x:Name="ProgressFillBar"
-                      HorizontalAlignment="Left"
-                      Width="0"
-                      CornerRadius="2"
+                      HorizontalAlignment="Stretch"
+                      RenderTransformOrigin="0%,50%"
                       Background="#E2FFFFFF" />
             </Border>
           </Border>
