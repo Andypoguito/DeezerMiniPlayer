@@ -47,19 +47,19 @@ public sealed class UpdateService
             using var resp = await AppInfo.SharedHttpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
             if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
-                return new UpdateCheckResult(false, AppInfo.VersionDisplay, null, $"https://github.com/{_gitHubRepo}", "Aucune release publiée sur ce dépôt GitHub.");
+                return new UpdateCheckResult(false, AppInfo.VersionDisplay, null, $"https://github.com/{_gitHubRepo}", AppStrings.NoGitHubReleaseFound);
             }
 
             if (!resp.IsSuccessStatusCode)
             {
-                return new UpdateCheckResult(false, AppInfo.VersionDisplay, null, null, $"GitHub a répondu {(int)resp.StatusCode}.");
+                return new UpdateCheckResult(false, AppInfo.VersionDisplay, null, null, $"GitHub HTTP {(int)resp.StatusCode}.");
             }
 
             await using var stream = await resp.Content.ReadAsStreamAsync(ct);
             var release = await JsonSerializer.DeserializeAsync<GitHubReleaseDto>(stream, cancellationToken: ct);
             if (release is null || string.IsNullOrWhiteSpace(release.TagName))
             {
-                return new UpdateCheckResult(false, AppInfo.VersionDisplay, null, null, "Réponse GitHub invalide.");
+                return new UpdateCheckResult(false, AppInfo.VersionDisplay, null, null, AppStrings.GitHubUnreachable);
             }
 
             var remoteVerStr = release.TagName.Trim().TrimStart('v', 'V');
@@ -86,7 +86,7 @@ public sealed class UpdateService
         }
         catch
         {
-            return new UpdateCheckResult(false, AppInfo.VersionDisplay, null, null, "Impossible de contacter GitHub.");
+            return new UpdateCheckResult(false, AppInfo.VersionDisplay, null, null, AppStrings.GitHubUnreachable);
         }
     }
 
@@ -112,7 +112,7 @@ public sealed class UpdateService
             if (!IsValidWindowsExecutable(tempExePath))
             {
                 TryDeleteFile(tempExePath);
-                return (false, "Le fichier téléchargé n'est pas un exécutable Windows valide.");
+                return (false, AppStrings.InvalidExeFile);
             }
 
             return ApplyUpdateFromLocalExe(tempExePath, isTempDownload: true);
@@ -130,16 +130,16 @@ public sealed class UpdateService
     public (bool Success, string? ErrorMessage) ApplyUpdateFromLocalExe(string exePath, bool isTempDownload = false)
     {
         if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
-            return (false, "Fichier .exe introuvable.");
+            return (false, AppStrings.ExeNotFound);
 
         if (!IsValidWindowsExecutable(exePath))
-            return (false, "Ce fichier n'est pas un exécutable Windows (.exe) valide.");
+            return (false, AppStrings.InvalidExeFile);
 
         var currentAppExe = Environment.ProcessPath;
         if (!string.IsNullOrWhiteSpace(currentAppExe) &&
             string.Equals(Path.GetFullPath(exePath), Path.GetFullPath(currentAppExe), StringComparison.OrdinalIgnoreCase))
         {
-            return (false, "Ce fichier est déjà l'exécutable en cours d'exécution.");
+            return (false, AppStrings.SameRunningExeError);
         }
 
         try

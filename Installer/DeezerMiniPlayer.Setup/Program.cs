@@ -2,7 +2,7 @@ using Microsoft.Win32;
 using System;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -12,6 +12,57 @@ using System.Threading;
 using System.Windows.Forms;
 
 namespace DeezerMiniPlayer.Setup;
+
+internal static class SetupStrings
+{
+    private static readonly bool IsFr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("fr", StringComparison.OrdinalIgnoreCase);
+
+    public static string ConfirmUninstallBody => IsFr
+        ? "Voulez-vous désinstaller complètement Deezer Mini Player et supprimer tous ses fichiers, raccourcis et données ?"
+        : "Do you want to completely uninstall Deezer Mini Player and remove all its files, shortcuts, and data?";
+
+    public static string ConfirmUninstallTitle => IsFr
+        ? "Désinstaller Deezer Mini Player"
+        : "Uninstall Deezer Mini Player";
+
+    public static string UninstallDoneBody => IsFr
+        ? "Deezer Mini Player et tous ses fichiers ont été intégralement supprimés."
+        : "Deezer Mini Player and all its files have been completely removed.";
+
+    public static string UninstallDoneTitle => IsFr
+        ? "Désinstallation terminée"
+        : "Uninstall Complete";
+
+    public static string ShortcutDesc => IsFr
+        ? "Lecteur minimaliste pour Deezer Desktop"
+        : "Minimalist player for Deezer Desktop";
+
+    public static string WindowTitle => IsFr
+        ? "Installation — Deezer Mini Player"
+        : "Setup — Deezer Mini Player";
+
+    public static string StatusAlreadyInstalled(string pub) => IsFr
+        ? $"Développé par {pub} — Déjà installé (mise à jour ou désinstallation)."
+        : $"Developed by {pub} — Already installed (update or uninstall).";
+
+    public static string StatusFreshInstall(string pub, string dir) => IsFr
+        ? $"Développé par {pub}\nDossier : {dir}"
+        : $"Developed by {pub}\nFolder: {dir}";
+
+    public static string DesktopShortcutCheck => IsFr
+        ? "Créer un raccourci sur le Bureau"
+        : "Create a Desktop shortcut";
+
+    public static string LaunchAfterCheck => IsFr
+        ? "Lancer Deezer Mini Player à la fin"
+        : "Launch Deezer Mini Player when finished";
+
+    public static string UpdateBtn => IsFr ? "Mettre à jour" : "Update";
+    public static string InstallBtn => IsFr ? "Installer" : "Install";
+    public static string UninstallBtn => IsFr ? "Désinstaller" : "Uninstall";
+    public static string InstallingStatus => IsFr ? "Installation en cours..." : "Installing...";
+    public static string InstallErrorTitle => IsFr ? "Erreur" : "Error";
+}
 
 internal static class Program
 {
@@ -84,8 +135,8 @@ internal static class Program
         if (!isQuiet)
         {
             var answer = MessageBox.Show(
-                "Voulez-vous désinstaller complètement Deezer Mini Player et supprimer tous ses fichiers, raccourcis et données ?",
-                "Désinstaller Deezer Mini Player",
+                SetupStrings.ConfirmUninstallBody,
+                SetupStrings.ConfirmUninstallTitle,
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
 
@@ -98,8 +149,8 @@ internal static class Program
         if (!isQuiet && !deferredSelfDelete)
         {
             MessageBox.Show(
-                "Deezer Mini Player et tous ses fichiers ont été intégralement supprimés.",
-                "Désinstallation terminée",
+                SetupStrings.UninstallDoneBody,
+                SetupStrings.UninstallDoneTitle,
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
@@ -493,7 +544,7 @@ internal sealed class SetupForm : Form
 
     public SetupForm()
     {
-        Text = "Installation — Deezer Mini Player";
+        Text = SetupStrings.WindowTitle;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -541,8 +592,8 @@ internal sealed class SetupForm : Form
         _statusLabel = new Label
         {
             Text = alreadyInstalled
-                ? $"Développé par {Program.AppPublisher} — Déjà installé (mise à jour ou désinstallation)."
-                : $"Développé par {Program.AppPublisher}\nDossier : {Program.DefaultInstallDir}",
+                ? SetupStrings.StatusAlreadyInstalled(Program.AppPublisher)
+                : SetupStrings.StatusFreshInstall(Program.AppPublisher, Program.DefaultInstallDir),
             Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
             ForeColor = Color.FromArgb(165, 170, 185),
             TextAlign = ContentAlignment.MiddleCenter,
@@ -552,25 +603,25 @@ internal sealed class SetupForm : Form
 
         _desktopCheck = new CheckBox
         {
-            Text = "Créer un raccourci sur le Bureau",
+            Text = SetupStrings.DesktopShortcutCheck,
             Checked = true,
             ForeColor = Color.FromArgb(225, 228, 236),
-            Bounds = new Rectangle(105, 176, 250, 24)
+            Bounds = new Rectangle(105, 176, 280, 24)
         };
         Controls.Add(_desktopCheck);
 
         _launchCheck = new CheckBox
         {
-            Text = "Lancer Deezer Mini Player à la fin",
+            Text = SetupStrings.LaunchAfterCheck,
             Checked = true,
             ForeColor = Color.FromArgb(225, 228, 236),
-            Bounds = new Rectangle(105, 204, 250, 24)
+            Bounds = new Rectangle(105, 204, 280, 24)
         };
         Controls.Add(_launchCheck);
 
         _installButton = new Button
         {
-            Text = alreadyInstalled ? "Mettre à jour" : "Installer",
+            Text = alreadyInstalled ? SetupStrings.UpdateBtn : SetupStrings.InstallBtn,
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(242, 244, 250),
             ForeColor = Color.FromArgb(14, 15, 20),
@@ -588,7 +639,7 @@ internal sealed class SetupForm : Form
         {
             _uninstallButton = new Button
             {
-                Text = "Désinstaller",
+                Text = SetupStrings.UninstallBtn,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(38, 24, 28),
                 ForeColor = Color.FromArgb(255, 120, 120),
@@ -609,7 +660,7 @@ internal sealed class SetupForm : Form
         {
             _installButton.Enabled = false;
             if (_uninstallButton is not null) _uninstallButton.Enabled = false;
-            _statusLabel.Text = "Installation en cours...";
+            _statusLabel.Text = SetupStrings.InstallingStatus;
             Application.DoEvents();
 
             Program.InstallApplication(
@@ -617,7 +668,6 @@ internal sealed class SetupForm : Form
                 _desktopCheck.Checked,
                 _launchCheck.Checked);
 
-            _statusLabel.Text = "Installation terminée avec succès !";
             Close();
         }
         catch (Exception ex)
@@ -625,8 +675,8 @@ internal sealed class SetupForm : Form
             _installButton.Enabled = true;
             if (_uninstallButton is not null) _uninstallButton.Enabled = true;
             MessageBox.Show(
-                $"Erreur lors de l'installation : {ex.Message}",
-                "Erreur",
+                ex.Message,
+                SetupStrings.InstallErrorTitle,
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }

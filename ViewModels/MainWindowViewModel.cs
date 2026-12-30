@@ -32,7 +32,32 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     public event Action<Bitmap>? BackdropChanged;
     public event Action? RequestCloseApplication;
 
-    public string AppCreditText => $"v{AppInfo.VersionDisplay} · par {AppInfo.Developer}";
+    // Localized static UI labels (auto-detected from PC language)
+    public string AppCreditText => AppStrings.FormatAppCredit(AppInfo.VersionDisplay, AppInfo.Developer);
+    public string MenuLyricsModeText => AppStrings.MenuLyricsMode;
+    public string MenuAlwaysOnTopText => AppStrings.MenuAlwaysOnTop;
+    public string MenuFullScreenText => AppStrings.MenuFullScreen;
+    public string MenuUpdatesText => AppStrings.MenuUpdates;
+    public string MenuUpdateFromExeText => AppStrings.MenuUpdateFromExe;
+    public string MenuQuitText => AppStrings.MenuQuit;
+
+    public string TipLyricsText => AppStrings.TipLyrics;
+    public string TipPreviousText => AppStrings.TipPrevious;
+    public string TipPlayPauseText => AppStrings.TipPlayPause;
+    public string TipNextText => AppStrings.TipNext;
+    public string TipMuteText => AppStrings.TipMute;
+    public string TipMinimizeText => AppStrings.TipMinimize;
+    public string TipFullScreenText => AppStrings.TipFullScreen;
+    public string TipCloseText => AppStrings.TipClose;
+    public string TipUpdateAvailableText => AppStrings.TipUpdateAvailable;
+
+    public string SearchingLyricsText => AppStrings.SearchingLyrics;
+    public string UpdatesTitleText => AppStrings.UpdatesTitle;
+    public string GitHubRepoLabelText => AppStrings.GitHubRepoLabel;
+    public string CheckGitHubBtnText => AppStrings.CheckGitHubBtn;
+    public string FromExeBtnText => AppStrings.FromExeBtn;
+    public string InstallUpdateBtnText => AppStrings.FormatInstallNow(LatestUpdateVersion);
+    public string VolumeDisplayText => IsMuted ? "0%" : $"{Math.Round(Volume):0}%";
 
     [ObservableProperty]
     private string _trackTitle = string.Empty;
@@ -116,7 +141,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _gitHubRepoInput = AppInfo.DefaultGitHubRepo;
 
     [ObservableProperty]
-    private string _updateStatusText = $"Version actuelle : v{AppInfo.VersionDisplay} ({AppInfo.Developer})";
+    private string _updateStatusText = AppStrings.FormatCurrentVersion(AppInfo.VersionDisplay, AppInfo.Developer);
 
     public ObservableCollection<LyricLineViewModel> SyncedLyrics { get; } = new();
 
@@ -198,11 +223,16 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnVolumeChanged(double value)
     {
+        OnPropertyChanged(nameof(VolumeDisplayText));
         if (_updatingVolumeFromService)
             return;
 
         _volumeService.SetVolume((float)(value / 100.0));
     }
+
+    partial void OnIsMutedChanged(bool value) => OnPropertyChanged(nameof(VolumeDisplayText));
+
+    partial void OnLatestUpdateVersionChanged(string value) => OnPropertyChanged(nameof(InstallUpdateBtnText));
 
     [RelayCommand]
     private Task TogglePlayPauseAsync() => _mediaService.TogglePlayPauseAsync();
@@ -215,6 +245,24 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void ToggleLyricsMode() => IsLyricsMode = !IsLyricsMode;
+
+    public void OpenVolumeOnHover()
+    {
+        if (!IsVolumeAvailable)
+        {
+            _volumeService.RefreshSession();
+        }
+        IsVolumeOpen = true;
+    }
+
+    public void SetVolumeFromRatio(double ratio)
+    {
+        if (!IsVolumeAvailable)
+        {
+            _volumeService.RefreshSession();
+        }
+        Volume = Math.Round(Math.Clamp(ratio, 0.0, 1.0) * 100.0, 1);
+    }
 
     [RelayCommand]
     private void ToggleVolumePopup()
@@ -264,14 +312,14 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         var normalized = UpdateService.NormalizeRepoInput(GitHubRepoInput);
         if (string.IsNullOrWhiteSpace(normalized))
         {
-            UpdateStatusText = "Format attendu : Propriétaire/Repo ou URL GitHub.";
+            UpdateStatusText = AppStrings.RepoFormatError;
             return;
         }
 
         _updateService.GitHubRepo = normalized;
         GitHubRepoInput = normalized;
         IsBusyUpdating = true;
-        UpdateStatusText = $"Vérification de {normalized}...";
+        UpdateStatusText = AppStrings.FormatCheckingRepo(normalized);
 
         try
         {
@@ -293,18 +341,18 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!string.IsNullOrWhiteSpace(_pendingUpdateDownloadUrl))
         {
             IsBusyUpdating = true;
-            UpdateStatusText = $"Téléchargement de la v{LatestUpdateVersion}...";
+            UpdateStatusText = AppStrings.FormatDownloadingVersion(LatestUpdateVersion);
             try
             {
                 var (ok, err) = await _updateService.DownloadAndApplyGitHubUpdateAsync(_pendingUpdateDownloadUrl);
                 if (ok)
                 {
-                    UpdateStatusText = "Mise à jour lancée, redémarrage...";
+                    UpdateStatusText = AppStrings.UpdateRestarting;
                     RequestCloseApplication?.Invoke();
                 }
                 else
                 {
-                    UpdateStatusText = err ?? "Échec de la mise à jour.";
+                    UpdateStatusText = err ?? AppStrings.UpdateFailed;
                 }
             }
             finally
@@ -333,13 +381,13 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         var (ok, err) = _updateService.ApplyUpdateFromLocalExe(exeFilePath);
         if (ok)
         {
-            UpdateStatusText = "Application de la nouvelle version...";
+            UpdateStatusText = AppStrings.ApplyingNewVersion;
             RequestCloseApplication?.Invoke();
         }
         else
         {
             IsUpdatePanelOpen = true;
-            UpdateStatusText = err ?? "Fichier .exe invalide.";
+            UpdateStatusText = err ?? AppStrings.InvalidExeFile;
         }
     }
 
@@ -375,16 +423,14 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             LatestUpdateVersion = res.LatestVersion;
             _pendingUpdateDownloadUrl = res.DownloadUrl;
             _pendingUpdateReleaseUrl = res.ReleasePageUrl;
-            UpdateStatusText = res.DownloadUrl is not null
-                ? $"Nouvelle version v{res.LatestVersion} disponible !"
-                : $"Release v{res.LatestVersion} détectée sur GitHub.";
+            UpdateStatusText = AppStrings.FormatNewVersionAvailable(res.LatestVersion);
         }
         else
         {
             IsUpdateAvailable = false;
             if (showUpToDateMessage)
             {
-                UpdateStatusText = $"À jour (v{AppInfo.VersionDisplay} est la dernière version).";
+                UpdateStatusText = AppStrings.FormatUpToDate(AppInfo.VersionDisplay);
             }
         }
     }
@@ -463,6 +509,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             TrackTitle = track.Title;
             TrackArtist = track.Artist;
             TrackAlbum = track.Album;
+
+            _volumeService.SetActiveMediaAppHint(track.SourceAppId);
 
             bool isNewTrack = !string.Equals(_loadedTrackKey, track.TrackKey, StringComparison.Ordinal);
 
@@ -607,11 +655,11 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             }
             else if (result.IsInstrumental)
             {
-                ClearLyrics("Titre instrumental");
+                ClearLyrics(AppStrings.InstrumentalTrack);
             }
             else
             {
-                ClearLyrics("Paroles indisponibles");
+                ClearLyrics(AppStrings.LyricsUnavailable);
             }
         }
         catch (OperationCanceledException)
@@ -622,7 +670,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             if (!ct.IsCancellationRequested && !_disposed)
             {
                 IsLoadingLyrics = false;
-                ClearLyrics("Paroles indisponibles");
+                ClearLyrics(AppStrings.LyricsUnavailable);
             }
         }
     }

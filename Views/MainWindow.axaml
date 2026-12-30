@@ -10,7 +10,7 @@
         MinWidth="320"
         MinHeight="220"
         WindowStartupLocation="CenterScreen"
-        SystemDecorations="None"
+        SystemDecorations="Full"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaChromeHints="NoChrome"
         ExtendClientAreaTitleBarHeightHint="-1"
@@ -161,43 +161,37 @@
     <Style Selector="Button.win-btn.close-btn:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="#CCE83A30" />
     </Style>
-
-    <!-- Minimal Volume Slider -->
-    <Style Selector="Slider.vol-slider">
-      <Setter Property="Foreground" Value="#FFFFFFFF" />
-      <Setter Property="Background" Value="#3AFFFFFF" />
-      <Setter Property="Cursor" Value="Hand" />
-    </Style>
   </Window.Styles>
 
   <Window.ContextMenu>
     <ContextMenu>
-      <MenuItem Header="Mode Paroles (L)"
+      <MenuItem Header="{Binding MenuLyricsModeText}"
                 Command="{Binding ToggleLyricsModeCommand}"
                 ToggleType="CheckBox"
                 IsChecked="{Binding IsLyricsMode, Mode=OneWay}" />
-      <MenuItem Header="Toujours au premier plan (Ctrl+T)"
+      <MenuItem Header="{Binding MenuAlwaysOnTopText}"
                 Command="{Binding ToggleAlwaysOnTopCommand}"
                 ToggleType="CheckBox"
                 IsChecked="{Binding IsAlwaysOnTop, Mode=OneWay}" />
-      <MenuItem Header="Plein écran (F11)"
+      <MenuItem Header="{Binding MenuFullScreenText}"
                 Command="{Binding ToggleFullScreenCommand}"
                 ToggleType="CheckBox"
                 IsChecked="{Binding IsFullScreen, Mode=OneWay}" />
       <Separator />
-      <MenuItem Header="Mises à jour (GitHub / .exe)..."
+      <MenuItem Header="{Binding MenuUpdatesText}"
                 Command="{Binding OpenUpdatePanelCommand}" />
-      <MenuItem Header="Mettre à jour depuis un .exe..."
+      <MenuItem Header="{Binding MenuUpdateFromExeText}"
                 Click="OnPickLocalExeUpdateClick" />
       <Separator />
       <MenuItem Header="{Binding AppCreditText}"
                 IsEnabled="False" />
-      <MenuItem Header="Quitter" Click="OnQuitMenuClick" />
+      <MenuItem Header="{Binding MenuQuitText}" Click="OnQuitMenuClick" />
     </ContextMenu>
   </Window.ContextMenu>
 
-  <!-- Root 100% Opaque Surface (Hardware DWM rounded corners on Windows 11 = zero alpha swapchain bloat) -->
+  <!-- Root Opaque Surface (Compensates OffScreenMargin when Windows Maximized, supports native Aero Snap) -->
   <Border x:Name="RootBorder"
+          Margin="{Binding $parent[Window].OffScreenMargin}"
           CornerRadius="0"
           BorderThickness="0"
           Background="#FF090A0F"
@@ -206,7 +200,7 @@
           DoubleTapped="OnRootDoubleTapped">
 
     <Grid>
-      <!-- Layer 0: GPU-Crossfaded Dithered Apple Music Mesh Textures (Hardware GL_LINEAR = 0 extra cache bytes) -->
+      <!-- Layer 0: GPU-Crossfaded Dithered Apple Music Mesh Textures -->
       <Grid IsHitTestVisible="False">
         <Image x:Name="BackdropImageBase"
                Stretch="Fill"
@@ -226,7 +220,7 @@
       <!-- Layer 1: Main Stage (Album + Progress Bar + Lyrics) -->
       <Grid x:Name="StageGrid" ClipToBounds="True">
 
-        <!-- Album Art + Always-Visible Thin Progress Bar -->
+        <!-- Album Art + Thin Progress Bar (auto-fades after 15s mouse inactivity) -->
         <StackPanel x:Name="AlbumContainer"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
@@ -239,7 +233,7 @@
             </Transitions>
           </StackPanel.Transitions>
 
-          <!-- Crisp Rounded Album Art Card (tight shadow FBO, MediumQuality GPU filtering) -->
+          <!-- Crisp Rounded Album Art Card -->
           <Border x:Name="AlbumShadowHost"
                   CornerRadius="14"
                   BoxShadow="0 8 18 0 #66000000"
@@ -253,13 +247,11 @@
                     Background="Transparent"
                     BorderThickness="0">
               <Grid>
-                <!-- High-Quality Album Cover -->
                 <Image Source="{Binding AlbumArt}"
                        Stretch="UniformToFill"
                        RenderOptions.BitmapInterpolationMode="MediumQuality"
                        IsVisible="{Binding AlbumArt, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-                <!-- Clean Minimal Fallback Tile with Custom Brand Logo (no text) -->
                 <Border Background="#16FFFFFF"
                         IsVisible="{Binding AlbumArt, Converter={x:Static ObjectConverters.IsNull}}">
                   <Image Source="avares://DeezerMiniPlayer/Assets/logo_glyph.png"
@@ -274,13 +266,19 @@
             </Border>
           </Border>
 
-          <!-- Always-Visible Thin Progress Bar (GPU ScaleTransform = 0 layout invalidations per tick) -->
+          <!-- Thin Progress Bar (fades out after 15s mouse inactivity, wakes on mouse move) -->
           <Border x:Name="ProgressTrackHitBox"
                   Background="Transparent"
                   Padding="0,5"
                   HorizontalAlignment="Center"
                   Cursor="Hand"
+                  Opacity="1"
                   PointerPressed="OnProgressBarPointerPressed">
+            <Border.Transitions>
+              <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.30" Easing="CubicEaseOut" />
+              </Transitions>
+            </Border.Transitions>
             <Border x:Name="ProgressTrackBar"
                     Width="220"
                     Height="4"
@@ -301,7 +299,7 @@
                       MaxWidth="260"
                       IsHitTestVisible="False"
                       IsVisible="{Binding ShowLyricsTrackInfo}"
-                      Opacity="{Binding ShowLyricsTrackInfo, Converter={x:Static vm:BoolToOpacityConverter.Instance}}">
+                      Opacity="1">
             <StackPanel.Transitions>
               <Transitions>
                 <DoubleTransition Property="Opacity" Duration="0:0:0.32" Easing="CubicEaseOut" />
@@ -339,7 +337,6 @@
           </Border.Transitions>
 
           <Grid>
-            <!-- Loading / Empty Status -->
             <TextBlock Text="{Binding LyricsStatusMessage}"
                        FontSize="13"
                        Foreground="#75FFFFFF"
@@ -350,14 +347,13 @@
                        Margin="12"
                        IsVisible="{Binding ShowEmptyLyricsStatus}" />
 
-            <TextBlock Text="Recherche des paroles..."
+            <TextBlock Text="{Binding SearchingLyricsText}"
                        FontSize="13"
                        Foreground="#75FFFFFF"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
                        IsVisible="{Binding IsLoadingLyrics}" />
 
-            <!-- Synced Lyrics List with soft top/bottom fade -->
             <ScrollViewer x:Name="LyricsScrollViewer"
                           VerticalScrollBarVisibility="Hidden"
                           HorizontalScrollBarVisibility="Disabled"
@@ -392,7 +388,6 @@
               </ItemsControl>
             </ScrollViewer>
 
-            <!-- Plain Lyrics Fallback -->
             <ScrollViewer VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
                           IsVisible="{Binding HasPlainLyrics}">
@@ -462,12 +457,12 @@
           <!-- Bottom Controls Row (Apple Music DA) -->
           <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
 
-            <!-- Left: Lyrics Toggle (Apple Music speech-quote badge) -->
+            <!-- Left: Lyrics Toggle -->
             <Button Grid.Column="0"
                     Classes="apple-btn"
                     Classes.active-toggle="{Binding IsLyricsMode}"
                     Command="{Binding ToggleLyricsModeCommand}"
-                    ToolTip.Tip="Paroles (L)">
+                    ToolTip.Tip="{Binding TipLyricsText}">
               <PathIcon x:Name="LyricsIcon"
                         Width="18"
                         Height="18"
@@ -481,10 +476,9 @@
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Spacing="18">
-              <!-- Previous (Apple Music double rounded triangles) -->
               <Button Classes="apple-btn"
                       Command="{Binding PreviousTrackCommand}"
-                      ToolTip.Tip="Précédent">
+                      ToolTip.Tip="{Binding TipPreviousText}">
                 <PathIcon x:Name="PrevIcon"
                           Width="20"
                           Height="20"
@@ -492,12 +486,10 @@
                           Data="M11.1 12.7c-.5-.35-.5-1.05 0-1.4l7.6-5.3c.6-.4 1.3.02 1.3.7v10.6c0 .68-.7 1.1-1.3.7l-7.6-5.3zm-8.4 0c-.5-.35-.5-1.05 0-1.4l7.6-5.3c.6-.4 1.3.02 1.3.7v10.6c0 .68-.7 1.1-1.3.7l-7.6-5.3z" />
               </Button>
 
-              <!-- Play / Pause (Frameless crisp white Apple Music glyph) -->
               <Button Classes="apple-play-btn"
                       Command="{Binding TogglePlayPauseCommand}"
-                      ToolTip.Tip="Lecture / Pause (Espace)">
+                      ToolTip.Tip="{Binding TipPlayPauseText}">
                 <Panel>
-                  <!-- Apple Music Rounded Play Triangle -->
                   <PathIcon x:Name="PlayIcon"
                             Width="25"
                             Height="25"
@@ -505,7 +497,6 @@
                             Foreground="#FFFFFFFF"
                             IsVisible="{Binding !IsPlaying}"
                             Data="M7.5 5.2c0-.95 1.05-1.52 1.85-1.01l10.6 6.8c.74.47.74 1.55 0 2.02l-10.6 6.8c-.8.51-1.85-.06-1.85-1.01V5.2z" />
-                  <!-- Apple Music Rounded Pause Bars -->
                   <PathIcon x:Name="PauseIcon"
                             Width="25"
                             Height="25"
@@ -515,10 +506,9 @@
                 </Panel>
               </Button>
 
-              <!-- Next (Apple Music double rounded triangles) -->
               <Button Classes="apple-btn"
                       Command="{Binding NextTrackCommand}"
-                      ToolTip.Tip="Suivant">
+                      ToolTip.Tip="{Binding TipNextText}">
                 <PathIcon x:Name="NextIcon"
                           Width="20"
                           Height="20"
@@ -527,13 +517,16 @@
               </Button>
             </StackPanel>
 
-            <!-- Right: Deezer Volume Toggle -->
-            <Button Grid.Column="2"
+            <!-- Right: Speaker Icon (Hover reveals live volume bar, Click toggles Mute, Wheel adjusts volume) -->
+            <Button x:Name="VolumeToggleBtn"
+                    Grid.Column="2"
                     Classes="apple-btn"
                     Classes.active-toggle="{Binding IsVolumeOpen}"
-                    Command="{Binding ToggleVolumePopupCommand}"
+                    Command="{Binding ToggleMuteCommand}"
+                    PointerEntered="OnVolumeButtonPointerEntered"
+                    PointerExited="OnVolumeButtonPointerExited"
                     PointerWheelChanged="OnVolumeWheelChanged"
-                    ToolTip.Tip="Volume Deezer (Molette ou Clic)">
+                    ToolTip.Tip="{Binding TipMuteText}">
               <Panel>
                 <PathIcon x:Name="VolMutedIcon"
                           Width="18"
@@ -553,59 +546,92 @@
         </StackPanel>
       </Border>
 
-      <!-- Floating Deezer Volume Slider Pill -->
+      <!-- Floating Interactive Volume Scrub Pill (opens automatically when hovering speaker icon) -->
       <Border x:Name="VolumeFlyout"
               HorizontalAlignment="Right"
               VerticalAlignment="Bottom"
-              Margin="0,0,14,62"
-              Padding="10,6"
+              Margin="0,0,14,56"
+              Padding="12,8"
               CornerRadius="12"
-              Background="#F2141418"
-              BorderBrush="#2CFFFFFF"
+              Background="#F415161D"
+              BorderBrush="#30FFFFFF"
               BorderThickness="1"
-              BoxShadow="0 8 24 0 #99000000"
+              BoxShadow="0 8 20 0 #88000000"
               Opacity="0"
               IsHitTestVisible="{Binding IsVolumeOpen}"
+              PointerEntered="OnVolumeFlyoutPointerEntered"
+              PointerExited="OnVolumeFlyoutPointerExited"
               PointerWheelChanged="OnVolumeWheelChanged">
         <Border.Transitions>
           <Transitions>
-            <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
-            <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+            <DoubleTransition Property="Opacity" Duration="0:0:0.16" Easing="CubicEaseOut" />
+            <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut" />
           </Transitions>
         </Border.Transitions>
 
-        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <!-- Mute Toggle inside pill -->
           <Button Classes="apple-btn"
                   Padding="4"
                   Command="{Binding ToggleMuteCommand}"
-                  ToolTip.Tip="Muet">
-            <PathIcon Width="14"
-                      Height="14"
-                      Foreground="#FFFFFFFF"
-                      Data="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z" />
+                  ToolTip.Tip="{Binding TipMuteText}">
+            <Panel>
+              <PathIcon Width="14"
+                        Height="14"
+                        Foreground="#FF8080"
+                        IsVisible="{Binding IsMuted}"
+                        Data="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z" />
+              <PathIcon Width="14"
+                        Height="14"
+                        Foreground="#FFFFFFFF"
+                        IsVisible="{Binding !IsMuted}"
+                        Data="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z" />
+            </Panel>
           </Button>
 
-          <Slider Classes="vol-slider"
-                  Width="105"
-                  Minimum="0"
-                  Maximum="100"
-                  Value="{Binding Volume, Mode=TwoWay}"
-                  IsEnabled="{Binding IsVolumeAvailable}"
-                  VerticalAlignment="Center" />
+          <!-- Custom Click-and-Drag Volume Progress Scrub Bar -->
+          <Border x:Name="VolumeScrubHitBox"
+                  Width="116"
+                  Background="Transparent"
+                  Padding="0,8"
+                  Cursor="Hand"
+                  PointerPressed="OnVolumeScrubPointerPressed"
+                  PointerMoved="OnVolumeScrubPointerMoved"
+                  PointerReleased="OnVolumeScrubPointerReleased"
+                  PointerCaptureLost="OnVolumeScrubCaptureLost">
+            <Grid Height="12" VerticalAlignment="Center">
+              <Border x:Name="VolumeTrackBar"
+                      Width="116"
+                      Height="5"
+                      CornerRadius="2.5"
+                      VerticalAlignment="Center"
+                      Background="#36FFFFFF"
+                      ClipToBounds="True">
+                <Border x:Name="VolumeFillBar"
+                        HorizontalAlignment="Stretch"
+                        RenderTransformOrigin="0%,50%"
+                        Background="#F5FFFFFF" />
+              </Border>
+              <!-- Crisp Round Thumb -->
+              <Border x:Name="VolumeThumb"
+                      Width="12"
+                      Height="12"
+                      CornerRadius="6"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Center"
+                      Background="#FFFFFFFF"
+                      IsHitTestVisible="False" />
+            </Grid>
+          </Border>
 
+          <!-- Live Percentage Readout -->
           <TextBlock Width="34"
-                     FontSize="11"
-                     Foreground="#CCFFFFFF"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     Foreground="#E6FFFFFF"
                      VerticalAlignment="Center"
                      TextAlignment="Right"
-                     IsVisible="{Binding IsVolumeAvailable}"
-                     Text="{Binding Volume, StringFormat='{}{0:0}%'}" />
-
-          <TextBlock FontSize="10"
-                     Foreground="#88FFFFFF"
-                     VerticalAlignment="Center"
-                     IsVisible="{Binding !IsVolumeAvailable}"
-                     Text="Inactif" />
+                     Text="{Binding VolumeDisplayText}" />
         </StackPanel>
       </Border>
 
@@ -624,32 +650,29 @@
         </Border.Transitions>
 
         <StackPanel Orientation="Horizontal" Spacing="4">
-          <!-- Update Available Badge Button (auto-shown when a newer GitHub release is detected) -->
           <Button Classes="win-btn"
                   IsVisible="{Binding IsUpdateAvailable}"
                   Command="{Binding OpenUpdatePanelCommand}"
                   Opacity="1.0"
-                  ToolTip.Tip="Nouvelle mise à jour disponible !">
+                  ToolTip.Tip="{Binding TipUpdateAvailableText}">
             <PathIcon Width="12"
                       Height="12"
                       Foreground="#FF5CE68A"
                       Data="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z" />
           </Button>
 
-          <!-- Minimize -->
           <Button Classes="win-btn"
                   Click="OnMinimizeButtonClick"
-                  ToolTip.Tip="Réduire">
+                  ToolTip.Tip="{Binding TipMinimizeText}">
             <PathIcon Width="11"
                       Height="11"
                       Foreground="#E6FFFFFF"
                       Data="M3 11h18v2H3z" />
           </Button>
 
-          <!-- Fullscreen Toggle -->
           <Button Classes="win-btn"
                   Command="{Binding ToggleFullScreenCommand}"
-                  ToolTip.Tip="Plein écran (F11)">
+                  ToolTip.Tip="{Binding TipFullScreenText}">
             <Panel>
               <PathIcon Width="11"
                         Height="11"
@@ -664,10 +687,9 @@
             </Panel>
           </Button>
 
-          <!-- Close -->
           <Button Classes="win-btn close-btn"
                   Click="OnCloseButtonClick"
-                  ToolTip.Tip="Fermer">
+                  ToolTip.Tip="{Binding TipCloseText}">
             <PathIcon Width="10"
                       Height="10"
                       Foreground="#E6FFFFFF"
@@ -676,22 +698,22 @@
         </StackPanel>
       </Border>
 
-      <!-- Layer 2c: Minimalist Update Overlay (GitHub Repo or Local .exe) -->
+      <!-- Layer 2c: Minimalist Update Overlay (Localized) -->
       <Border Background="#B8050508"
               IsVisible="{Binding IsUpdatePanelOpen}">
-        <Border Width="310"
+        <Border Width="316"
                 Padding="16,14"
                 CornerRadius="14"
                 Background="#F813141B"
                 BorderBrush="#2EFFFFFF"
                 BorderThickness="1"
-                BoxShadow="0 16 40 0 #B0000000"
+                BoxShadow="0 12 28 0 #A0000000"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center">
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="1">
-                <TextBlock Text="Mises à jour"
+                <TextBlock Text="{Binding UpdatesTitleText}"
                            FontSize="13.5"
                            FontWeight="Bold"
                            Foreground="#FFFFFFFF" />
@@ -702,7 +724,7 @@
               <Button Grid.Column="1"
                       Classes="win-btn"
                       Command="{Binding CloseUpdatePanelCommand}"
-                      ToolTip.Tip="Fermer">
+                      ToolTip.Tip="{Binding TipCloseText}">
                 <PathIcon Width="10"
                           Height="10"
                           Foreground="#CCFFFFFF"
@@ -710,9 +732,8 @@
               </Button>
             </Grid>
 
-            <!-- Editable GitHub Repo (owner/repo or full GitHub URL) -->
             <StackPanel Spacing="4">
-              <TextBlock Text="Dépôt GitHub (modifiable si nouveau repo) :"
+              <TextBlock Text="{Binding GitHubRepoLabelText}"
                          FontSize="10.5"
                          Foreground="#99FFFFFF" />
               <TextBox Text="{Binding GitHubRepoInput, Mode=TwoWay}"
@@ -730,7 +751,6 @@
                        Foreground="#CCFFFFFF"
                        TextWrapping="Wrap" />
 
-            <!-- Actions Row -->
             <Grid ColumnDefinitions="*,8,*">
               <Button Grid.Column="0"
                       HorizontalAlignment="Stretch"
@@ -743,7 +763,7 @@
                       Foreground="#FFFFFFFF"
                       IsEnabled="{Binding !IsBusyUpdating}"
                       Command="{Binding CheckGitHubUpdatesCommand}"
-                      Content="Vérifier GitHub" />
+                      Content="{Binding CheckGitHubBtnText}" />
 
               <Button Grid.Column="2"
                       HorizontalAlignment="Stretch"
@@ -756,10 +776,9 @@
                       Foreground="#FFFFFFFF"
                       IsEnabled="{Binding !IsBusyUpdating}"
                       Click="OnPickLocalExeUpdateClick"
-                      Content="Depuis un .exe..." />
+                      Content="{Binding FromExeBtnText}" />
             </Grid>
 
-            <!-- 1-Click Install Button when GitHub release is available -->
             <Button HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center"
                     CornerRadius="8"
@@ -771,22 +790,10 @@
                     IsVisible="{Binding IsUpdateAvailable}"
                     IsEnabled="{Binding !IsBusyUpdating}"
                     Command="{Binding InstallGitHubUpdateCommand}"
-                    Content="{Binding LatestUpdateVersion, StringFormat='Installer la v{0} maintenant'}" />
+                    Content="{Binding InstallUpdateBtnText}" />
           </StackPanel>
         </Border>
       </Border>
-
-      <!-- Layer 3: Frameless Resize Grips (hidden in FullScreen) -->
-      <Grid IsVisible="{Binding !IsFullScreen}">
-        <Border Height="5" VerticalAlignment="Top" Background="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnResizeNorth" />
-        <Border Height="5" VerticalAlignment="Bottom" Background="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnResizeSouth" />
-        <Border Width="5" HorizontalAlignment="Left" Background="Transparent" Cursor="SizeWestEast" PointerPressed="OnResizeWest" />
-        <Border Width="5" HorizontalAlignment="Right" Background="Transparent" Cursor="SizeWestEast" PointerPressed="OnResizeEast" />
-        <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" PointerPressed="OnResizeNorthWest" />
-        <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" PointerPressed="OnResizeNorthEast" />
-        <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" PointerPressed="OnResizeSouthWest" />
-        <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" PointerPressed="OnResizeSouthEast" />
-      </Grid>
     </Grid>
   </Border>
 </Window>

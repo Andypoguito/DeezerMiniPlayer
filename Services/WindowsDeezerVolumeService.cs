@@ -2,6 +2,7 @@ using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -24,11 +25,13 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
     private static readonly char[] PathBuffer = new char[512];
 
     private readonly object _syncLock = new();
-    private readonly List<AudioSessionControl> _deezerSessions = new();
+    private readonly List<AudioSessionControl> _targetSessions = new();
 
     private MMDeviceEnumerator? _deviceEnumerator;
     private MMDevice? _defaultDevice;
     private AudioSessionControl? _primarySession;
+    private string? _activeMediaAppHint;
+    private bool _hasPendingUserVolume;
 
     private float _volume = 1.0f;
     private bool _isMuted;
@@ -55,6 +58,22 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
         }
     }
 
+    public void SetActiveMediaAppHint(string? sourceAppId)
+    {
+        string? normalized = NormalizeAppToken(sourceAppId);
+        bool changed;
+        lock (_syncLock)
+        {
+            changed = !string.Equals(_activeMediaAppHint, normalized, StringComparison.OrdinalIgnoreCase);
+            _activeMediaAppHint = normalized;
+        }
+
+        if (changed || !_isAvailable)
+        {
+            RefreshSession();
+        }
+    }
+
     public void RefreshSession()
     {
         if (_disposed)
@@ -73,23 +92,29 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
 
             try
             {
-                _defaultDevice?.Dispose();
                 _defaultDevice = _deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
                 var sessionManager = _defaultDevice.AudioSessionManager;
                 var sessions = sessionManager.Sessions;
 
-                AudioSessionControl? bestActive = null;
+                var deezerMatches = new List<AudioSessionControl>();
+                var hintMatches = new List<AudioSessionControl>();
+                var activeFallbacks = new List<AudioSessionControl>();
 
                 for (int i = 0; i < sessions.Count; i++)
                 {
                     var session = sessions[i];
-                    if (IsDeezerSessionZeroAllocLocked(session))
+                    if (MatchesTokenZeroAllocLocked(session, "deezer"))
                     {
-                        _deezerSessions.Add(session);
-                        if (bestActive is null || session.State == AudioSessionState.AudioSessionStateActive)
-                        {
-                            bestActive = session;
-                        }
+                        deezerMatches.Add(session);
+                    }
+                    else if (!string.IsNullOrEmpty(_activeMediaAppHint) &&
+                             MatchesTokenZeroAllocLocked(session, _activeMediaAppHint))
+                    {
+                        hintMatches.Add(session);
+                    }
+                    else if (session.State == AudioSessionState.AudioSessionStateActive && !session.IsSystemSoundsSession)
+                    {
+                        activeFallbacks.Add(session);
                     }
                     else
                     {
@@ -97,12 +122,63 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
                     }
                 }
 
+                // Priority 1: Deezer Desktop native / Electron / Store process
+                // Priority 2: Active SMTC media app process (e.g. Deezer PWA / WebView2 / Browser)
+                // Priority 3: Currently playing non-system audio stream
+                List<AudioSessionControl> chosen;
+                if (deezerMatches.Count > 0)
+                {
+                    chosen = deezerMatches;
+                    DisposeList(hintMatches);
+                    DisposeList(activeFallbacks);
+                }
+                else if (hintMatches.Count > 0)
+                {
+                    chosen = hintMatches;
+                    DisposeList(activeFallbacks);
+                }
+                else
+                {
+                    chosen = activeFallbacks;
+                }
+
+                AudioSessionControl? bestActive = null;
+                foreach (var s in chosen)
+                {
+                    _targetSessions.Add(s);
+                    if (bestActive is null || s.State == AudioSessionState.AudioSessionStateActive)
+                    {
+                        bestActive = s;
+                    }
+                }
+
                 if (bestActive is not null)
                 {
                     _primarySession = bestActive;
                     _primarySession.RegisterEventClient(this);
-                    vol = Math.Clamp(_primarySession.SimpleAudioVolume.Volume, 0f, 1f);
-                    muted = _primarySession.SimpleAudioVolume.Mute;
+
+                    if (_hasPendingUserVolume)
+                    {
+                        // Apply volume user set while session was paused/inactive
+                        _hasPendingUserVolume = false;
+                        foreach (var s in _targetSessions)
+                        {
+                            try
+                            {
+                                s.SimpleAudioVolume.Volume = _volume;
+                                s.SimpleAudioVolume.Mute = _isMuted;
+                            }
+                            catch { }
+                        }
+                        vol = _volume;
+                        muted = _isMuted;
+                    }
+                    else
+                    {
+                        vol = Math.Clamp(_primarySession.SimpleAudioVolume.Volume, 0f, 1f);
+                        muted = _primarySession.SimpleAudioVolume.Mute;
+                    }
+
                     available = true;
                 }
             }
@@ -119,21 +195,33 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
     public void SetVolume(float volume)
     {
         var clamped = Math.Clamp(volume, 0f, 1f);
-        bool shouldRefresh = false;
 
         lock (_syncLock)
         {
             if (_disposed)
                 return;
 
-            if (_deezerSessions.Count == 0)
+            _volume = clamped;
+            if (clamped > 0f)
+                _isMuted = false;
+
+            if (_targetSessions.Count == 0)
             {
-                shouldRefresh = true;
+                _hasPendingUserVolume = true;
             }
-            else
+        }
+
+        if (_targetSessions.Count == 0)
+        {
+            RefreshSession();
+        }
+
+        lock (_syncLock)
+        {
+            if (_targetSessions.Count > 0)
             {
                 bool anySucceeded = false;
-                foreach (var session in _deezerSessions)
+                foreach (var session in _targetSessions)
                 {
                     try
                     {
@@ -151,21 +239,9 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
 
                 if (!anySucceeded)
                 {
-                    shouldRefresh = true;
-                }
-                else
-                {
-                    _volume = clamped;
-                    if (clamped > 0f)
-                        _isMuted = false;
+                    _hasPendingUserVolume = true;
                 }
             }
-        }
-
-        if (shouldRefresh)
-        {
-            RefreshSession();
-            return;
         }
 
         VolumeChanged?.Invoke(_volume, _isMuted, _isAvailable);
@@ -173,43 +249,35 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
 
     public void SetMuted(bool muted)
     {
-        bool shouldRefresh = false;
-
         lock (_syncLock)
         {
             if (_disposed)
                 return;
 
-            if (_deezerSessions.Count == 0)
+            _isMuted = muted;
+            if (_targetSessions.Count == 0)
             {
-                shouldRefresh = true;
-            }
-            else
-            {
-                bool anySucceeded = false;
-                foreach (var session in _deezerSessions)
-                {
-                    try
-                    {
-                        session.SimpleAudioVolume.Mute = muted;
-                        anySucceeded = true;
-                    }
-                    catch
-                    {
-                    }
-                }
-
-                if (!anySucceeded)
-                    shouldRefresh = true;
-                else
-                    _isMuted = muted;
+                _hasPendingUserVolume = true;
             }
         }
 
-        if (shouldRefresh)
+        if (_targetSessions.Count == 0)
         {
             RefreshSession();
-            return;
+        }
+
+        lock (_syncLock)
+        {
+            foreach (var session in _targetSessions)
+            {
+                try
+                {
+                    session.SimpleAudioVolume.Mute = muted;
+                }
+                catch
+                {
+                }
+            }
         }
 
         VolumeChanged?.Invoke(_volume, _isMuted, _isAvailable);
@@ -217,15 +285,46 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
 
     public void ToggleMute() => SetMuted(!_isMuted);
 
-    /// <summary>
-    /// Checks process image path via lightweight Win32 QueryFullProcessImageNameW instead of
-    /// Process.GetProcessById (which allocates ~500 KB of NtQuerySystemInformation snapshots per call!).
-    /// Must be called inside _syncLock (reuses static PathBuffer).
-    /// </summary>
-    private static bool IsDeezerSessionZeroAllocLocked(AudioSessionControl session)
+    private static string? NormalizeAppToken(string? sourceAppId)
+    {
+        if (string.IsNullOrWhiteSpace(sourceAppId))
+            return null;
+
+        var s = sourceAppId.Trim();
+        if (s.Contains("deezer", StringComparison.OrdinalIgnoreCase))
+            return "deezer";
+        if (s.Contains("msedge", StringComparison.OrdinalIgnoreCase) || s.Contains("edge", StringComparison.OrdinalIgnoreCase))
+            return "msedge";
+        if (s.Contains("chrome", StringComparison.OrdinalIgnoreCase))
+            return "chrome";
+        if (s.Contains("firefox", StringComparison.OrdinalIgnoreCase))
+            return "firefox";
+        if (s.Contains("brave", StringComparison.OrdinalIgnoreCase))
+            return "brave";
+        if (s.Contains("opera", StringComparison.OrdinalIgnoreCase))
+            return "opera";
+
+        // Extract executable stem if path or AUMID
+        var fileName = Path.GetFileNameWithoutExtension(s);
+        if (!string.IsNullOrWhiteSpace(fileName))
+        {
+            var bangIdx = fileName.IndexOf('!');
+            if (bangIdx > 0)
+                fileName = fileName[..bangIdx];
+            var underIdx = fileName.IndexOf('_');
+            if (underIdx > 2)
+                fileName = fileName[..underIdx];
+            return fileName;
+        }
+
+        return s;
+    }
+
+    private static bool MatchesTokenZeroAllocLocked(AudioSessionControl session, string token)
     {
         try
         {
+            var tokenSpan = token.AsSpan();
             var pid = (int)session.GetProcessID;
             if (pid > 0)
             {
@@ -238,7 +337,7 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
                         if (QueryFullProcessImageNameW(hProc, 0, PathBuffer, ref len) && len > 0)
                         {
                             var span = new ReadOnlySpan<char>(PathBuffer, 0, len);
-                            if (span.Contains("deezer".AsSpan(), StringComparison.OrdinalIgnoreCase))
+                            if (span.Contains(tokenSpan, StringComparison.OrdinalIgnoreCase))
                                 return true;
                         }
                     }
@@ -249,9 +348,16 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
                 }
             }
 
+            var displayName = session.DisplayName;
+            if (!string.IsNullOrEmpty(displayName) &&
+                displayName.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
             var identifier = session.GetSessionIdentifier;
             if (!string.IsNullOrEmpty(identifier) &&
-                identifier.Contains("deezer", StringComparison.OrdinalIgnoreCase))
+                identifier.Contains(token, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -261,6 +367,15 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
         }
 
         return false;
+    }
+
+    private static void DisposeList(List<AudioSessionControl> list)
+    {
+        foreach (var s in list)
+        {
+            try { s.Dispose(); } catch { }
+        }
+        list.Clear();
     }
 
     private void NotifyChanged(float volume, bool isMuted, bool isAvailable)
@@ -279,11 +394,7 @@ public sealed class WindowsDeezerVolumeService : IAudioVolumeService, IAudioSess
             _primarySession = null;
         }
 
-        foreach (var session in _deezerSessions)
-        {
-            try { session.Dispose(); } catch { }
-        }
-        _deezerSessions.Clear();
+        DisposeList(_targetSessions);
 
         if (_defaultDevice is not null)
         {

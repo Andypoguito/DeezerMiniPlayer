@@ -11,6 +11,7 @@ public interface IAudioVolumeService : IDisposable
     bool IsAvailable { get; }
 
     void RefreshSession();
+    void SetActiveMediaAppHint(string? sourceAppId);
     void SetVolume(float volume);
     void SetMuted(bool muted);
     void ToggleMute();
