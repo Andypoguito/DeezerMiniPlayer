@@ -121,10 +121,10 @@ public partial class MainWindow : Window
         };
         _volumeCloseTimer.Tick += OnVolumeCloseTick;
 
-        // Auto-hide all persistent overlays (progress bar, controls, title) after 15s of mouse inactivity
+        // Auto-hide all persistent overlays (progress bar, controls, title) after 7s of mouse inactivity
         _inactivityTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromSeconds(15)
+            Interval = TimeSpan.FromSeconds(7)
         };
         _inactivityTimer.Tick += OnInactivityTick;
 
@@ -482,11 +482,13 @@ public partial class MainWindow : Window
             ? 0.0
             : Math.Clamp(_viewModel.Volume / 100.0, 0.0, 1.0);
 
-        _volumeScaleTransform.ScaleX = ratio;
+        _volumeScaleTransform.ScaleX = 1.0;
+        _volumeScaleTransform.ScaleY = ratio;
 
-        double trackWidth = VolumeTrackBar.Width > 1 ? VolumeTrackBar.Width : 116.0;
-        double thumbSize = VolumeThumb.Width > 1 ? VolumeThumb.Width : 12.0;
-        _volumeThumbTranslate.X = (trackWidth - thumbSize) * ratio;
+        double trackHeight = VolumeTrackBar.Height > 1 ? VolumeTrackBar.Height : 104.0;
+        double thumbSize = VolumeThumb.Height > 1 ? VolumeThumb.Height : 12.0;
+        _volumeThumbTranslate.X = 0.0;
+        _volumeThumbTranslate.Y = (trackHeight - thumbSize) * (1.0 - ratio);
     }
 
     private void OnProgressBarPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -599,12 +601,12 @@ public partial class MainWindow : Window
         if (_viewModel is null || VolumeTrackBar is null)
             return;
 
-        double w = VolumeTrackBar.Bounds.Width > 1 ? VolumeTrackBar.Bounds.Width : VolumeTrackBar.Width;
-        if (w <= 1)
+        double h = VolumeTrackBar.Bounds.Height > 1 ? VolumeTrackBar.Bounds.Height : VolumeTrackBar.Height;
+        if (h <= 1)
             return;
 
         var pt = e.GetPosition(VolumeTrackBar);
-        double ratio = Math.Clamp(pt.X / w, 0.0, 1.0);
+        double ratio = Math.Clamp(1.0 - (pt.Y / h), 0.0, 1.0);
         _viewModel.SetVolumeFromRatio(ratio);
     }
 
@@ -664,7 +666,7 @@ public partial class MainWindow : Window
             string.Format(CultureInfo.InvariantCulture, "translate({0:0.##}px, {1:0.##}px)", shiftX, shiftY));
     }
 
-    // Hover & 15-Second Mouse Inactivity Management
+    // Hover & 7-Second Mouse Inactivity Management
     private void ResetInactivityTimerAndWake(bool showHoverControls)
     {
         _inactivityTimer.Stop();
